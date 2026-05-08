@@ -1,22 +1,32 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import AboutDialog from './components/AboutDialog.vue'
+import AuditRow from './components/AuditRow.vue'
+import LeftRecordCard from './components/LeftRecordCard.vue'
+import RightAmazonPayloadCard from './components/RightAmazonPayloadCard.vue'
+import DiffColumn from './components/DiffColumn.vue'
+import ShipmentHeader from './components/ShipmentHeader.vue'
+import { exhibits } from '@/data/exhibits'
 
 /**
- * App.vue — Reconcile Theater shell (Phase 2).
+ * App.vue — Reconcile Theater shell (Phase 3).
  *
- * Renders:
- *   - dark two-tone canvas (warm left half + cool right half, hairline divider)
- *   - sticky header strip with shipment-id slot (left) and <concept /> pill (right)
- *   - empty main reconcile area (cards mount in Phase 3)
- *   - empty bottom audit row strip (data wires in Phase 4)
- *   - About dialog wired to the concept pill
+ * Phase 3 mounts the three center surfaces in their final visual state:
+ *   - LeftRecordCard (warm canvas) — our prep center's record
+ *   - DiffColumn (straddles canvas seam) — three divergence rows
+ *   - RightAmazonPayloadCard (cool canvas) — Amazon's listInboundPlanBoxes
+ * Plus the ShipmentHeader in the header strip and a real AuditRow at the
+ * bottom (replaces the static disclaimer placeholder).
  *
- * No card content, no motion, no diff, no webhook drawer at this phase.
- * Tokens, dimensions, and palette per DESIGN.md §2/§3/§4/§5/§6.
+ * No motion beyond hover. Phase 4 owns typewriter, diff materialization,
+ * and resolution panel. Phase 5 owns the webhook drawer.
+ *
+ * Single source of truth for the exhibit: `currentExhibit`. Phase 6 wires
+ * the cycler to swap this ref between exhibits[0..2].
  */
 
 const aboutOpen = ref(false)
+const currentExhibit = ref(exhibits[0])
 </script>
 
 <template>
@@ -29,9 +39,10 @@ const aboutOpen = ref(false)
     <div class="canvas-divider" aria-hidden="true" />
 
     <header class="header-strip">
-      <!-- Shipment id slot (left). Phase 3 mounts the SHP-44021 mono ident +
-           sync metadata here. Empty placeholder for now. -->
-      <div class="header-id-slot" data-slot="shipment-id" />
+      <!-- Shipment id slot (left). Phase 3 mounts ShipmentHeader. -->
+      <div class="header-id-slot" data-slot="shipment-id">
+        <ShipmentHeader :exhibit="currentExhibit" />
+      </div>
 
       <!-- Concept pill (DESIGN.md §9). Always visible, top-right, click → about modal. -->
       <button
@@ -42,22 +53,26 @@ const aboutOpen = ref(false)
       >&lt;concept /&gt;</button>
     </header>
 
-    <!-- Main reconcile area (DESIGN.md §6.3). Three columns reserved by
-         CSS grid: left record card, center diff column, right Amazon payload
-         card. Phase 3 mounts the cards. The center column straddles the
-         hairline by design (§6.3 last paragraph). -->
+    <!-- Main reconcile area (DESIGN.md §6.3). Three columns: left record card,
+         center diff column, right Amazon payload card. The center column
+         straddles the hairline by design (§6.3 last paragraph). -->
     <main class="reconcile-area" role="main">
-      <section class="record-slot" data-slot="record-card" aria-label="Our prep record" />
-      <section class="diff-slot" data-slot="diff-column" aria-label="Divergences" />
-      <section class="payload-slot" data-slot="amazon-payload" aria-label="Amazon listInboundPlanBoxes payload" />
+      <section class="record-slot" data-slot="record-card" aria-label="Our prep record">
+        <LeftRecordCard :exhibit="currentExhibit" />
+      </section>
+      <section class="diff-slot" data-slot="diff-column" aria-label="Divergences">
+        <DiffColumn :exhibit="currentExhibit" />
+      </section>
+      <section class="payload-slot" data-slot="amazon-payload" aria-label="Amazon listInboundPlanBoxes payload">
+        <RightAmazonPayloadCard :exhibit="currentExhibit" />
+      </section>
     </main>
 
     <!-- Audit row strip (DESIGN.md §6.6). 28px tall, flush to viewport bottom,
-         single mono line. Phase 4 mounts an AuditRow component here. -->
+         single mono line. Phase 3 mounts the first audit entry from the
+         current exhibit; Phase 4 will append entries on resolution. -->
     <footer class="audit-strip">
-      <div class="audit-disclaimer">
-        Concept-level mock · mock data only · not derived from any internal source · not affiliated with PrepBusiness or Jasara
-      </div>
+      <AuditRow :entry="currentExhibit.ours.audit[0] ?? null" />
     </footer>
 
     <AboutDialog :open="aboutOpen" @close="aboutOpen = false" />
@@ -123,8 +138,12 @@ const aboutOpen = ref(false)
 }
 .header-id-slot {
   flex: 1;
-  /* Phase 3 fills this. */
+  display: flex;
+  align-items: center;
   min-height: 24px;
+  /* Allow the cycler pill (margin-left: auto) inside ShipmentHeader to
+     push to the slot's right edge while leaving room for the concept pill. */
+  margin-right: 16px;
 }
 
 /* Concept pill (DESIGN.md §9.2) ------------------------------------------- */
@@ -164,8 +183,10 @@ const aboutOpen = ref(false)
 .record-slot,
 .diff-slot,
 .payload-slot {
-  /* Empty placeholder regions for Phase 2. Phase 3 mounts cards. */
+  display: flex;
+  flex-direction: column;
   min-height: 100%;
+  min-width: 0;
 }
 
 /* 1024 viewport adjustments (DESIGN.md §6.4) ------------------------------ */
@@ -215,20 +236,7 @@ const aboutOpen = ref(false)
   display: flex;
   align-items: center;
   height: var(--audit-row-h);
-  padding: 0 16px;
   /* No top border — region separation comes from mono font + audit-row-h.
      DESIGN.md §2.2 reserves the canvas seam as the only hairline on screen. */
-  font-family: var(--font-mono);
-  font-size: 11px;
-  line-height: 16px;
-  color: var(--t3);
-  font-variant-numeric: tabular-nums;
-  font-feature-settings: 'tnum' 1, 'cv02', 'cv03';
-  white-space: nowrap;
-  overflow: hidden;
-}
-.audit-disclaimer {
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 </style>
