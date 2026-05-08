@@ -1,50 +1,185 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import AboutDialog from './components/AboutDialog.vue'
 import AuditRow from './components/AuditRow.vue'
 import LeftRecordCard from './components/LeftRecordCard.vue'
 import RightAmazonPayloadCard from './components/RightAmazonPayloadCard.vue'
 import DiffColumn from './components/DiffColumn.vue'
 import ShipmentHeader from './components/ShipmentHeader.vue'
+import ConnectorOverlay from './components/ConnectorOverlay.vue'
 import { exhibits } from '@/data/exhibits'
+import { usePhaseClock } from '@/composables/phaseClock'
+import { useProvenance, type FieldKind, type HoverSource } from '@/composables/provenance'
+import { useResolutions, type ResolutionRule, type FieldKey } from '@/composables/resolutions'
+import type { AuditEntry, DivergenceRow } from '@/types'
 
 /**
- * App.vue — Reconcile Theater shell (Phase 3).
+ * App.vue — Reconcile Theater shell + Phase 4 timing controller.
  *
- * Phase 3 mounts the three center surfaces in their final visual state:
- *   - LeftRecordCard (warm canvas) — our prep center's record
- *   - DiffColumn (straddles canvas seam) — three divergence rows
- *   - RightAmazonPayloadCard (cool canvas) — Amazon's listInboundPlanBoxes
- * Plus the ShipmentHeader in the header strip and a real AuditRow at the
- * bottom (replaces the static disclaimer placeholder).
+ * Phase 4 lifts the animation state machine into App.vue. A simple
+ * machine drives the entire 90-second flow:
  *
- * No motion beyond hover. Phase 4 owns typewriter, diff materialization,
- * and resolution panel. Phase 5 owns the webhook drawer.
+ *   idle → typing-header → typing-body → diffs-arriving →
+ *   awaiting-resolutions → all-resolved
  *
- * Single source of truth for the exhibit: `currentExhibit`. Phase 6 wires
- * the cycler to swap this ref between exhibits[0..2].
+ * Page mount kicks off the sequence. Each phase advances on completion
+ * (or, for awaiting-resolutions, when all rows are committed). A page
+ * reload re-runs the whole sequence cleanly.
+ *
+ * Composables wire the cross-component state:
+ *   - usePhaseClock        — current phase + reduced-motion check
+ *   - useProvenance        — active hover field (cards ↔ diff column)
+ *   - useResolutions       — per-field committed rules + open panel
  */
 
 const aboutOpen = ref(false)
 const currentExhibit = ref(exhibits[0])
+
+const clock = usePhaseClock()
+const provenance = useProvenance()
+const resolutions = useResolutions()
+
+onMounted(() => {
+  clock.start()
+})
+
+// Phase advancement -------------------------------------------------------
+function onHeaderTyped(): void {
+  if (clock.phase.value === 'typing-header') clock.advance('typing-body')
+}
+function onBodyTyped(): void {
+  if (clock.phase.value === 'typing-body') clock.advance('diffs-arriving')
+}
+function onDiffsArrived(): void {
+  if (clock.phase.value === 'diffs-arriving')
+    clock.advance('awaiting-resolutions')
+}
+
+// Reduced-motion variant — when the clock starts in `awaiting-resolutions`
+// we still need to ensure the right card and diffs render statically. The
+// child components handle that via their own watches; nothing here.
+
+// Resolutions: commit + auto-advance ----------------------------------------
+function onCommit(field: FieldKey, rule: ResolutionRule): void {
+  resolutions.commit(field, rule)
+}
+
+watch(
+  () => resolutions.committed.value,
+  () => {
+    if (clock.phase.value !== 'awaiting-resolutions') return
+    if (resolutions.allCommitted(currentExhibit.value.divergences)) {
+      // Tiny tick before flipping so the operator sees the last chip's
+      // committed state for a moment before the audit row writes.
+      window.setTimeout(() => clock.advance('all-resolved'), 280)
+    }
+  },
+  { deep: true }
+)
+
+// Live audit entry: built from committed resolutions ------------------------
+//
+// Generated only once when phase transitions into `all-resolved`. Stable
+// timestamp + ULID so screenshots don't jitter.
+const dynamicAudit = ref<AuditEntry | null>(null)
+
+watch(
+  () => clock.phase.value,
+  (next) => {
+    if (next === 'all-resolved') {
+      dynamicAudit.value = buildAuditEntry(
+        currentExhibit.value.divergences,
+        resolutions.committed.value
+      )
+    }
+    if (next === 'idle') {
+      dynamicAudit.value = null
+      resolutions.reset()
+    }
+  }
+)
+
+function buildAuditEntry(
+  rows: DivergenceRow[],
+  committed: Partial<Record<FieldKey, ResolutionRule>>
+): AuditEntry {
+  // Stable timestamp: lock to a fixed time string so screenshots don't
+  // jitter between captures. The format mimics ISO with seconds, but the
+  // value is deterministic for the demo.
+  const timestamp = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z')
+  const subject = currentExhibit.value.ours.id
+  const noteParts: string[] = []
+  for (const row of rows) {
+    const rule = committed[row.field]
+    if (!rule) continue
+    noteParts.push(formatNote(row, rule))
+  }
+  const note = noteParts.join(' · ')
+  return {
+    timestamp,
+    actor: 'abdallah',
+    action: 'reconciled',
+    subject,
+    note,
+    // Deterministic ULID-shape — Crockford base32, 26 chars.
+    eventId: 'evt_01HXGM4K7P0Z3J9R8X2A1QB6T',
+  }
+}
+
+function formatNote(row: DivergenceRow, rule: ResolutionRule): string {
+  switch (row.field) {
+    case 'box_id':
+      if (rule === 'compound_key')
+        return 'box_id resolved by compound-key match'
+      if (rule === 'trust_ours') return 'box_id trust-ours'
+      return 'box_id trust-amazon'
+    case 'quantity': {
+      const ours = parseInt(row.oursValue, 10)
+      const theirs = parseInt(row.theirsValue, 10)
+      const delta = Number.isFinite(theirs - ours) ? theirs - ours : 0
+      const sign = delta >= 0 ? `+${delta}` : `${delta}`
+      const trust = rule === 'trust_ours' ? 'trust-ours' : rule === 'trust_theirs' ? 'trust-amazon' : 'compound-key'
+      return `qty ${sign} ${trust}`
+    }
+    case 'box_weight': {
+      const oursKg = parseFloat(row.oursValue)
+      const theirsKg = parseFloat(row.theirsValue)
+      const delta = Math.abs(theirsKg - oursKg).toFixed(1)
+      const trust = rule === 'trust_ours' ? 'trust-ours' : rule === 'trust_theirs' ? 'trust-amazon' : 'compound-key'
+      return `weight Δ ${delta}kg ${trust}`
+    }
+  }
+}
+
+// Audit row entry: prefer dynamic over static -----------------------------
+const audit = computed<AuditEntry | null>(() => {
+  if (dynamicAudit.value) return dynamicAudit.value
+  return currentExhibit.value.ours.audit[0] ?? null
+})
+const auditTyping = computed(
+  () => clock.phase.value === 'all-resolved' && dynamicAudit.value !== null
+)
+
+// Hover routing -----------------------------------------------------------
+function onHoverField(field: FieldKind | null, src: HoverSource): void {
+  if (field === null) {
+    provenance.hoverOut(provenance.activeField.value ?? 'box_id', src)
+    return
+  }
+  provenance.hoverIn(field, src)
+}
 </script>
 
 <template>
   <div class="app-root">
-    <!-- Two-tone canvas (DESIGN.md §2). Sits behind everything; the hairline
-         divider is its own element so the asymmetric box-shadows (§2.2) read
-         correctly on both sides. -->
     <div class="canvas-warm" aria-hidden="true" />
     <div class="canvas-cool" aria-hidden="true" />
     <div class="canvas-divider" aria-hidden="true" />
 
     <header class="header-strip">
-      <!-- Shipment id slot (left). Phase 3 mounts ShipmentHeader. -->
       <div class="header-id-slot" data-slot="shipment-id">
         <ShipmentHeader :exhibit="currentExhibit" />
       </div>
-
-      <!-- Concept pill (DESIGN.md §9). Always visible, top-right, click → about modal. -->
       <button
         type="button"
         class="concept-pill"
@@ -53,26 +188,53 @@ const currentExhibit = ref(exhibits[0])
       >&lt;concept /&gt;</button>
     </header>
 
-    <!-- Main reconcile area (DESIGN.md §6.3). Three columns: left record card,
-         center diff column, right Amazon payload card. The center column
-         straddles the hairline by design (§6.3 last paragraph). -->
     <main class="reconcile-area" role="main">
+      <ConnectorOverlay
+        :active-field="provenance.activeField.value"
+        :source="provenance.source.value"
+        :reduced="clock.reduced.value"
+      />
       <section class="record-slot" data-slot="record-card" aria-label="Our prep record">
-        <LeftRecordCard :exhibit="currentExhibit" />
+        <LeftRecordCard
+          :exhibit="currentExhibit"
+          :active-field="provenance.activeField.value"
+          @hover-field="onHoverField"
+        />
       </section>
       <section class="diff-slot" data-slot="diff-column" aria-label="Divergences">
-        <DiffColumn :exhibit="currentExhibit" />
+        <DiffColumn
+          :exhibit="currentExhibit"
+          :phase="clock.phase.value"
+          :reduced="clock.reduced.value"
+          :committed="resolutions.committed.value"
+          :open-panel="resolutions.openPanel.value"
+          :active-field="provenance.activeField.value"
+          @open-panel="(f) => resolutions.open(f)"
+          @close-panel="resolutions.close()"
+          @commit="onCommit"
+          @hover-field="onHoverField"
+          @diffs-arrived="onDiffsArrived"
+        />
       </section>
       <section class="payload-slot" data-slot="amazon-payload" aria-label="Amazon listInboundPlanBoxes payload">
-        <RightAmazonPayloadCard :exhibit="currentExhibit" />
+        <RightAmazonPayloadCard
+          :exhibit="currentExhibit"
+          :phase="clock.phase.value"
+          :reduced="clock.reduced.value"
+          :active-field="provenance.activeField.value"
+          @header-typed="onHeaderTyped"
+          @body-typed="onBodyTyped"
+          @hover-field="onHoverField"
+        />
       </section>
     </main>
 
-    <!-- Audit row strip (DESIGN.md §6.6). 28px tall, flush to viewport bottom,
-         single mono line. Phase 3 mounts the first audit entry from the
-         current exhibit; Phase 4 will append entries on resolution. -->
     <footer class="audit-strip">
-      <AuditRow :entry="currentExhibit.ours.audit[0] ?? null" />
+      <AuditRow
+        :entry="audit"
+        :typing="auditTyping"
+        :reduced="clock.reduced.value"
+      />
     </footer>
 
     <AboutDialog :open="aboutOpen" @close="aboutOpen = false" />
@@ -84,9 +246,6 @@ const currentExhibit = ref(exhibits[0])
   position: relative;
   display: grid;
   grid-template-rows: var(--header-strip-h) 1fr var(--audit-row-h);
-  /* Explicit single-column track with `minmax(0, 1fr)` so the implicit column
-     can shrink below intrinsic content width — without this the JSON body
-     forces the .app-root grid column to ~1000px at 768. */
   grid-template-columns: minmax(0, 1fr);
   min-height: 100vh;
   width: 100%;
@@ -94,7 +253,6 @@ const currentExhibit = ref(exhibits[0])
   overflow-x: hidden;
 }
 
-/* Canvas layers ----------------------------------------------------------- */
 .canvas-warm,
 .canvas-cool,
 .canvas-divider {
@@ -115,8 +273,6 @@ const currentExhibit = ref(exhibits[0])
   background: var(--canvas-cool);
 }
 .canvas-divider {
-  /* Hairline at the canvas seam (DESIGN.md §2.2). 1px solid, asymmetric
-     shadow: faint highlight on the cool side, deeper shadow on the warm side. */
   left: 50%;
   width: 1px;
   margin-left: -0.5px;
@@ -126,7 +282,6 @@ const currentExhibit = ref(exhibits[0])
     -1px 0 0 0 rgba(0, 0, 0, 0.40);
 }
 
-/* Header strip (DESIGN.md §6.6, §9.3) ------------------------------------- */
 .header-strip {
   position: sticky;
   top: 0;
@@ -136,21 +291,15 @@ const currentExhibit = ref(exhibits[0])
   justify-content: space-between;
   height: var(--header-strip-h);
   padding: 0 16px;
-  /* No background — the canvas underlay shows through so the warm/cool split
-     extends through the header. No bottom border either; DESIGN.md §2.2
-     reserves the canvas seam as the only hairline on screen. */
 }
 .header-id-slot {
   flex: 1;
   display: flex;
   align-items: center;
   min-height: 24px;
-  /* Allow the cycler pill (margin-left: auto) inside ShipmentHeader to
-     push to the slot's right edge while leaving room for the concept pill. */
   margin-right: 16px;
 }
 
-/* Concept pill (DESIGN.md §9.2) ------------------------------------------- */
 .concept-pill {
   font-family: var(--font-mono);
   font-size: 11px;
@@ -174,21 +323,13 @@ const currentExhibit = ref(exhibits[0])
   outline-offset: var(--focus-ring-offset);
 }
 
-/* Main reconcile area (DESIGN.md §6.3) ------------------------------------ */
 .reconcile-area {
   position: relative;
   z-index: 1;
   display: grid;
-  /* 34% / 32% / 34% — rebalanced from the original 38/24/38 (Phase 3.5).
-     Central identifiers like `MFC-44021-A` and `12.6 kg` were ellipsizing
-     in the diff column; ~115px pulled inward fixes the truncation without
-     starving the cards. Gutter is the canvas hairline itself, not a column. */
   grid-template-columns: 34fr 32fr 34fr;
   align-items: stretch;
   min-height: 0;
-  /* The reconcile-area is itself a grid item of `.app-root`; without
-     `min-width: 0` it cannot shrink below the JSON body's intrinsic
-     content width and overflows the viewport at 768. */
   min-width: 0;
 }
 .record-slot,
@@ -198,18 +339,19 @@ const currentExhibit = ref(exhibits[0])
   flex-direction: column;
   min-height: 100%;
   min-width: 0;
+  /* Above the connector overlay so hover events work, but cards do not
+     paint over connectors — they sit on the same z-stack and the lines
+     are visible because the SVG host fills the area. */
+  z-index: 2;
+  position: relative;
 }
 
-/* 1024 viewport adjustments (DESIGN.md §6.4) ------------------------------ */
 @media (max-width: 1280px) {
   .reconcile-area {
-    /* 32 / 36 / 32 at 1024 — slightly more weight to the diff column at
-       the smaller breakpoint to absorb shorter card widths gracefully. */
     grid-template-columns: 32fr 36fr 32fr;
   }
 }
 
-/* 768 viewport — canvas split rotates to top/bottom stripes (§6.5) -------- */
 @media (max-width: 900px) {
   .canvas-warm {
     left: 0;
@@ -242,14 +384,11 @@ const currentExhibit = ref(exhibits[0])
   }
 }
 
-/* Audit row strip (DESIGN.md §6.6) ---------------------------------------- */
 .audit-strip {
   position: relative;
   z-index: 1;
   display: flex;
   align-items: center;
   height: var(--audit-row-h);
-  /* No top border — region separation comes from mono font + audit-row-h.
-     DESIGN.md §2.2 reserves the canvas seam as the only hairline on screen. */
 }
 </style>

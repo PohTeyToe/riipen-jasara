@@ -1,30 +1,51 @@
 <script setup lang="ts">
+import { computed, watch, ref, onBeforeUnmount } from 'vue'
 import type { DivergenceRow, Exhibit } from '@/types'
+import type { Phase } from '@/composables/phaseClock'
+import type { FieldKind, HoverSource } from '@/composables/provenance'
+import type { ResolutionRule, FieldKey } from '@/composables/resolutions'
+import ResolutionPanel from './ResolutionPanel.vue'
 
 /**
  * DiffColumn — center column straddling the canvas hairline.
  *
- * Layout per DESIGN.md §6.3 (24% at 1440 between left/right cards). The
- * column's seam-bridging behavior — rows that visually cut through the
- * warm/cool divider — is implemented via a graphite mid-tone fill on
- * each row plus an outward 12px box-shadow that washes onto both
- * canvases. DESIGN.md §6.3 last paragraph: "Rows in the center column
- * have a `box-shadow` on each side that washes outward 12px; the row
- * appears to bridge the canvases."
+ * Phase 4 wires the staggered materialization (DESIGN.md §5.4):
+ *   row 1 starts at t=0
+ *   row 2 starts at t=80ms
+ *   row 3 starts at t=160ms
+ *   each row: 240ms ease-in, opacity 0→1, translateY(4px)→0
  *
- * Each row carries TWO affordances per DESIGN.md §8.5: severity color
- * AND a leading mono glyph. `~` for divergence amber, `=` for resolved
- * teal, `!` for hard-block rose. The compound-key option for `box_id`
- * shows a quiet "compound key" hint on the right.
+ * Click a row → ResolutionPanel opens beneath it. Click another row →
+ * the previous panel closes. Commit a rule on a row → chip animates to
+ * the committed state, panel closes, row's `resolved` flag flips.
  *
- * Phase 3 is static. Hover state is allowed (DESIGN.md §5.1 dur-1).
+ * Hover a row → emits `hover-field` so App.vue can route to the
+ * provenance overlay (connector lines + tooltip on cards).
+ *
+ * Reduced motion: rows appear instantly without slide. No stagger.
  */
 
 interface Props {
   exhibit: Exhibit
+  phase: Phase
+  reduced: boolean
+  /** Map of field → committed rule. Undefined = pending. */
+  committed: Partial<Record<FieldKey, ResolutionRule>>
+  /** Currently open panel, or null. */
+  openPanel: FieldKey | null
+  /** Active provenance field, if any. */
+  activeField: FieldKind | null
+}
+interface Emits {
+  (e: 'open-panel', field: FieldKey): void
+  (e: 'close-panel'): void
+  (e: 'commit', field: FieldKey, rule: ResolutionRule): void
+  (e: 'hover-field', field: FieldKind | null, src: HoverSource): void
+  (e: 'diffs-arrived'): void
 }
 
-defineProps<Props>()
+const props = defineProps<Props>()
+const emit = defineEmits<Emits>()
 
 function severityGlyph(s: DivergenceRow['severity']): string {
   switch (s) {
@@ -33,11 +54,6 @@ function severityGlyph(s: DivergenceRow['severity']): string {
     case 'amber':
       return '~'
     case 'info':
-      // `≈` (U+2248 almost-equal-to) reads as "approximately matches" —
-      // the within-tolerance assertion. Differentiated from `~` (loose
-      // squiggle, divergence) and avoids collision with `·` (the meta-
-      // strip separator role used by RightAmazonPayloadCard, ShipmentHeader,
-      // and AuditRow).
       return '≈'
   }
 }
@@ -56,56 +72,182 @@ function resolutionLabel(r: DivergenceRow['recommendedResolution']): string {
       return 'trust theirs'
   }
 }
+
+// Staggered arrival -------------------------------------------------------
+//
+// `arrived[i]` flips to true on the per-row stagger schedule once the
+// phase clock enters `diffs-arriving`. Reduced motion skips the stagger
+// entirely.
+const arrived = ref<boolean[]>([])
+const timeouts: number[] = []
+
+function clearTimers(): void {
+  while (timeouts.length) {
+    const t = timeouts.pop()
+    if (t !== undefined) window.clearTimeout(t)
+  }
+}
+
+watch(
+  () => [props.phase, props.exhibit.id] as const,
+  ([phase]) => {
+    clearTimers()
+    const count = props.exhibit.divergences.length
+    if (
+      phase === 'idle' ||
+      phase === 'typing-header' ||
+      phase === 'typing-body'
+    ) {
+      arrived.value = new Array(count).fill(false)
+      return
+    }
+    if (props.reduced) {
+      arrived.value = new Array(count).fill(true)
+      return
+    }
+    if (phase === 'diffs-arriving') {
+      // Schedule each row's arrival with an 80ms stagger.
+      arrived.value = new Array(count).fill(false)
+      props.exhibit.divergences.forEach((_, i) => {
+        const t = window.setTimeout(() => {
+          arrived.value = arrived.value.map((v, j) => (j === i ? true : v))
+        }, i * 80)
+        timeouts.push(t)
+      })
+      // Final arrival completes when last row's animation finishes
+      // (last row started at (count-1)*80, runs for 240ms).
+      const totalMs = (count - 1) * 80 + 240
+      const advT = window.setTimeout(() => {
+        emit('close-panel') // ensure clean state
+        // App.vue listens for `diffs-arrived` via a separate emit.
+        emitDiffsArrived()
+      }, totalMs + 20)
+      timeouts.push(advT)
+    } else {
+      // awaiting-resolutions or all-resolved: rows stay visible
+      arrived.value = new Array(count).fill(true)
+    }
+  },
+  { immediate: true }
+)
+
+function emitDiffsArrived(): void {
+  emit('diffs-arrived')
+}
+
+onBeforeUnmount(() => {
+  clearTimers()
+})
+
+// Row interaction ---------------------------------------------------------
+function onRowClick(field: FieldKey): void {
+  // Cannot interact until diffs have arrived.
+  if (
+    props.phase !== 'awaiting-resolutions' &&
+    props.phase !== 'all-resolved'
+  ) {
+    return
+  }
+  // Can't reopen a committed row's panel.
+  if (props.committed[field] !== undefined) return
+  if (props.openPanel === field) {
+    emit('close-panel')
+  } else {
+    emit('open-panel', field)
+  }
+}
+
+function onRowHover(field: FieldKey, isEnter: boolean): void {
+  if (isEnter) emit('hover-field', field, 'diff')
+  else emit('hover-field', null, 'diff')
+}
+
+function onCommit(field: FieldKey, rule: ResolutionRule): void {
+  emit('commit', field, rule)
+}
+
+const interactiveReady = computed(
+  () =>
+    props.phase === 'awaiting-resolutions' || props.phase === 'all-resolved'
+)
 </script>
 
 <template>
-  <section class="diff-column" aria-label="Field-level divergences">
+  <section
+    class="diff-column"
+    aria-label="Field-level divergences"
+    :data-phase="phase"
+  >
     <header class="diff-header">
       <p class="micro-label">DIVERGENCES</p>
       <span class="diff-count">{{ exhibit.divergences.length }}</span>
     </header>
 
     <ul class="diff-list">
-      <li
-        v-for="row in exhibit.divergences"
-        :key="row.field"
-        class="diff-row"
-        :class="severityClass(row.severity)"
-        tabindex="0"
-      >
-        <span
-          class="sev-glyph"
-          :class="severityClass(row.severity)"
-          aria-hidden="true"
-        >{{ severityGlyph(row.severity) }}</span>
+      <template v-for="(row, idx) in exhibit.divergences" :key="row.field">
+        <li
+          class="diff-row"
+          :class="[
+            severityClass(row.severity),
+            {
+              'is-arrived': arrived[idx],
+              'is-active': activeField === row.field,
+              'is-resolved': committed[row.field] !== undefined,
+              'is-interactive': interactiveReady,
+              'panel-open': openPanel === row.field,
+            },
+          ]"
+          tabindex="0"
+          :data-field="row.field"
+          @click="onRowClick(row.field)"
+          @keydown.enter.prevent="onRowClick(row.field)"
+          @keydown.space.prevent="onRowClick(row.field)"
+          @mouseenter="onRowHover(row.field, true)"
+          @mouseleave="onRowHover(row.field, false)"
+          @focusin="onRowHover(row.field, true)"
+          @focusout="onRowHover(row.field, false)"
+        >
+          <span
+            class="sev-glyph"
+            :class="severityClass(row.severity)"
+            aria-hidden="true"
+          >{{ committed[row.field] ? '=' : severityGlyph(row.severity) }}</span>
 
-        <span class="field-name">{{ row.field }}</span>
+          <span class="field-name">{{ row.field }}</span>
 
-        <span class="value-pair">
-          <span class="ours-value" :title="row.oursValue">{{ row.oursValue }}</span>
-          <span class="vs" aria-hidden="true">↔</span>
-          <span class="theirs-value" :title="row.theirsValue">{{ row.theirsValue }}</span>
-        </span>
+          <span class="value-pair">
+            <span class="ours-value" :title="row.oursValue">{{ row.oursValue }}</span>
+            <span class="vs" aria-hidden="true">↔</span>
+            <span class="theirs-value" :title="row.theirsValue">{{ row.theirsValue }}</span>
+          </span>
 
-        <span class="resolution-hint">{{ resolutionLabel(row.recommendedResolution) }}</span>
-      </li>
+          <span class="resolution-hint">{{ resolutionLabel(row.recommendedResolution) }}</span>
+        </li>
+        <li
+          v-if="openPanel === row.field"
+          class="panel-row"
+          :data-field="row.field"
+        >
+          <ResolutionPanel
+            :row="row"
+            :committed="committed[row.field]"
+            @commit="(rule) => onCommit(row.field, rule)"
+            @close="emit('close-panel')"
+          />
+        </li>
+      </template>
     </ul>
   </section>
 </template>
 
 <style scoped>
 .diff-column {
-  /* The column itself is canvas-transparent — the warm and cool canvases
-     show through. The seam-bridge gesture lives entirely on the diff rows
-     via per-row outward 12px box-shadows (DESIGN.md §6.3). No column-level
-     fill, no third surface. */
   position: relative;
   height: 100%;
   padding: 16px 12px;
   background: transparent;
 }
 
-/* Header --------------------------------------------------------------- */
 .diff-header {
   display: flex;
   align-items: center;
@@ -130,7 +272,6 @@ function resolutionLabel(r: DivergenceRow['recommendedResolution']): string {
   font-feature-settings: 'tnum' 1, 'cv02', 'cv03';
 }
 
-/* Row list ------------------------------------------------------------- */
 .diff-list {
   list-style: none;
   margin: 0;
@@ -140,12 +281,12 @@ function resolutionLabel(r: DivergenceRow['recommendedResolution']): string {
   gap: 4px;
 }
 
+/* Row container — DESIGN.md §6.3 bridges canvases via outward shadows.
+   Materialization (DESIGN.md §5.4): opacity 0 + translateY(4px) until
+   `is-arrived` flips to true, then ease-in to opacity 1 + translateY(0).
+   240ms is var(--dur-3); 80ms stagger is owned by the watch above. */
 .diff-row {
   display: grid;
-  /* sev-glyph (16) | field-name (auto) | value-pair (1fr) | resolution (auto).
-     Inner gaps tightened to 8px so a 322px row at 1440 fits all four columns
-     without truncating the theirs-value. The value-pair gets `min-width: 0`
-     to participate in flex/grid overflow correctly. */
   grid-template-columns: 16px auto minmax(0, 1fr) auto;
   gap: 8px;
   align-items: center;
@@ -162,29 +303,63 @@ function resolutionLabel(r: DivergenceRow['recommendedResolution']): string {
   border-left: 1.5px solid transparent;
   border-radius: 3px;
   cursor: default;
-  transition: background var(--dur-1) var(--ease-in),
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity var(--dur-3) var(--ease-in),
+    transform var(--dur-3) var(--ease-in),
+    background var(--dur-1) var(--ease-in),
     border-color var(--dur-1) var(--ease-in);
-  /* Outward shadow on both sides — bridges onto warm and cool canvases.
-     DESIGN.md §6.3 last paragraph: "12px wash onto both canvases." */
   box-shadow:
     -12px 0 12px -12px rgba(255, 255, 255, 0.02),
     12px 0 12px -12px rgba(0, 0, 0, 0.20);
 }
-.diff-row:hover {
+.diff-row.is-arrived {
+  opacity: 1;
+  transform: translateY(0);
+}
+.diff-row.is-interactive {
+  cursor: pointer;
+}
+.diff-row.is-interactive:hover {
   background: rgba(255, 255, 255, 0.04);
   border-color: rgba(255, 255, 255, 0.08);
 }
-.diff-row.sev-amber {
+.diff-row.is-active {
+  background: rgba(22, 166, 121, 0.06);
+  border-color: rgba(22, 166, 121, 0.32);
+}
+.diff-row.is-resolved {
+  border-left-color: var(--accent-teal);
+  background: rgba(22, 166, 121, 0.04);
+}
+.diff-row.panel-open {
+  background: rgba(22, 166, 121, 0.06);
+  border-color: rgba(22, 166, 121, 0.32);
+}
+.diff-row.sev-amber:not(.is-resolved) {
   border-left-color: var(--diverge-amber);
 }
-.diff-row.sev-block {
+.diff-row.sev-block:not(.is-resolved) {
   border-left-color: var(--block-rose);
 }
-.diff-row.sev-info {
+.diff-row.sev-info:not(.is-resolved) {
   border-left-color: rgba(22, 166, 121, 0.32);
 }
+.diff-row.is-resolved .sev-glyph {
+  color: var(--accent-teal);
+}
 
-/* Severity glyph (DESIGN.md §8.5 second affordance) ------------------ */
+@media (prefers-reduced-motion: reduce) {
+  .diff-row {
+    transition: none;
+    transform: none;
+  }
+  .diff-row:not(.is-arrived) {
+    /* Reduced-motion: skip the slide entirely. */
+    opacity: 1;
+  }
+}
+
 .sev-glyph {
   display: grid;
   place-items: center;
@@ -202,14 +377,12 @@ function resolutionLabel(r: DivergenceRow['recommendedResolution']): string {
   color: var(--accent-teal-soft);
 }
 
-/* Field name ----------------------------------------------------------- */
 .field-name {
   color: var(--t1);
   font-weight: 500;
   white-space: nowrap;
 }
 
-/* Value pair ----------------------------------------------------------- */
 .value-pair {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
@@ -219,44 +392,24 @@ function resolutionLabel(r: DivergenceRow['recommendedResolution']): string {
   overflow: hidden;
   white-space: nowrap;
 }
-.value-pair .ours-value {
-  text-align: right;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
+.value-pair .ours-value,
 .value-pair .theirs-value {
-  text-align: left;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .ours-value {
-  color: var(--t2);
-  /* Slightly warm-tinted: warmer mid-tier reads as "our side." */
-  text-shadow: 0 0 0 var(--t2);
-}
-.theirs-value {
+  text-align: right;
   color: var(--t2);
 }
-/* Use opacity tweaks rather than inventing a hex to differentiate sides;
-   DESIGN.md §2.4 keeps a single text ramp across both canvases. */
-.ours-value {
-  opacity: 0.92;
-}
 .theirs-value {
-  opacity: 0.92;
+  text-align: left;
+  color: var(--t2);
 }
 .vs {
   color: var(--t3);
   font-size: 11px;
 }
 
-/* Resolution hint ------------------------------------------------------ */
-/* The hint reads as a column legend, not an outlined chip. A single 1px
-   left edge in t3 at 16% opacity sits inside the row's right margin and
-   reads as a section break; no border around the whole element so the
-   chip never reads as "almost a button" (DESIGN.md §6.3 / §8.5 — Phase
-   4 owns the actual click target). The 8px left padding plus left edge
-   replaces the previous 14px border + padding-left perimeter. */
 .resolution-hint {
   font-size: 10px;
   letter-spacing: 0.04em;
@@ -264,12 +417,21 @@ function resolutionLabel(r: DivergenceRow['recommendedResolution']): string {
   color: var(--t3);
   white-space: nowrap;
   padding: 2px 0 2px 8px;
-  /* `--t3` is `#7a818e`; 16% opacity = `rgba(122, 129, 142, 0.16)`. Hardcoded
-     because no token names this shade. */
   border-left: 1px solid rgba(122, 129, 142, 0.16);
   font-weight: 500;
 }
-.diff-row:hover .resolution-hint {
+.diff-row.is-interactive:hover .resolution-hint {
   color: var(--t2);
+}
+.diff-row.is-resolved .resolution-hint {
+  color: var(--accent-teal-soft);
+}
+
+/* Panel row — slot below the row when its panel is open. Inherits the
+   bridging shadow but sits at row width. */
+.panel-row {
+  list-style: none;
+  margin: -4px 0 4px 0;
+  padding: 0 10px;
 }
 </style>

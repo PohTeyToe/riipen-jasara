@@ -1,33 +1,86 @@
 <script setup lang="ts">
+import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import { formatDateTime, formatRelative } from '@/utils/format'
+import { runTypewriter, type TypewriterControl } from '@/composables/typewriter'
 
 /**
  * AuditRow — the single mono row written at the bottom of the screen
  * after a reconcile decision is made (DESIGN.md §6.6, audit row 28px).
  *
- * Lifted from the old AuditTrail.vue's per-event styling pattern: timestamp +
- * actor + state-transition string. The multi-event <ol> tree is gone — this
- * component renders ONE entry. Phase 4 wires it to live state.
+ * Phase 4 wires the dynamic write: when `entry` is non-null AND `typing`
+ * is true, the row writes character-by-character at 42 chars/sec
+ * (DESIGN.md §5.3 audit-row spec). When `typing` is false (initial mount
+ * or post-reset), the row renders the current entry statically.
+ *
+ * Reduced-motion: skip the typewriter, render full row immediately.
  */
 
 interface AuditEntry {
-  /** ISO 8601 timestamp, rendered as both absolute and relative. */
   timestamp: string
-  /** Operator handle that took the action (e.g. "abdallah"). */
   actor: string
-  /** Short verb-phrase describing what was reconciled (mono, lowercase). */
   action: string
-  /** Optional terse note in mono (e.g. "box_id resolved by compound-key match"). */
+  subject: string
   note?: string
-  /** Optional event id surfaced after the note (e.g. "evt_01HXGM..."). */
-  eventId?: string
+  eventId: string
 }
 
 interface Props {
   entry: AuditEntry | null
+  /** When true, animate the entry in via typewriter. */
+  typing?: boolean
+  /** Skip animations (reduced-motion). */
+  reduced?: boolean
 }
 
-defineProps<Props>()
+const props = withDefaults(defineProps<Props>(), {
+  typing: false,
+  reduced: false,
+})
+
+/** Static text used by the typewriter to compute total length. */
+const composed = computed(() => {
+  if (!props.entry) return ''
+  const e = props.entry
+  const noteSuffix = e.note ? ` · ${e.note}` : ''
+  return `${formatDateTime(e.timestamp)} · ${e.actor} · ${e.action} ${e.subject}${noteSuffix} · ${e.eventId}`
+})
+
+const cursor = ref<number>(0)
+let control: TypewriterControl | null = null
+
+watch(
+  () => [props.entry, props.typing, props.reduced] as const,
+  ([entry, typing, reduced]) => {
+    control?.stop()
+    control = null
+    if (!entry) {
+      cursor.value = 0
+      return
+    }
+    if (!typing || reduced) {
+      cursor.value = composed.value.length
+      return
+    }
+    cursor.value = 0
+    // Cadence: budget ~1.0s for the audit row total write (DESIGN.md §5.3).
+    // The brief's literal "42 chars/sec" math doesn't match the ~140-char
+    // line ending in ~1s — back into the budget instead.
+    const len = composed.value.length
+    const cadence = Math.max(42, Math.round(len / 1.0))
+    const handle = runTypewriter(len, cadence, (count) => {
+      cursor.value = count
+    })
+    control = handle.control
+  },
+  { immediate: true }
+)
+
+onBeforeUnmount(() => {
+  control?.stop()
+})
+
+const isWriting = computed(() => props.typing && !props.reduced && cursor.value < composed.value.length)
+const visibleText = computed(() => composed.value.slice(0, cursor.value))
 </script>
 
 <template>
@@ -37,20 +90,24 @@ defineProps<Props>()
     role="status"
     aria-live="polite"
   >
-    <span class="audit-ts" :title="entry.timestamp">{{ formatDateTime(entry.timestamp) }}</span>
-    <span class="audit-sep">·</span>
-    <span class="audit-actor">{{ entry.actor }}</span>
-    <span class="audit-sep">·</span>
-    <span class="audit-action">{{ entry.action }}</span>
-    <template v-if="entry.note">
+    <template v-if="!isWriting">
+      <span class="audit-ts" :title="entry.timestamp">{{ formatDateTime(entry.timestamp) }}</span>
       <span class="audit-sep">·</span>
-      <span class="audit-note">{{ entry.note }}</span>
-    </template>
-    <template v-if="entry.eventId">
+      <span class="audit-actor">{{ entry.actor }}</span>
+      <span class="audit-sep">·</span>
+      <span class="audit-action">{{ entry.action }} {{ entry.subject }}</span>
+      <template v-if="entry.note">
+        <span class="audit-sep">·</span>
+        <span class="audit-note">{{ entry.note }}</span>
+      </template>
       <span class="audit-sep">·</span>
       <span class="audit-event-id">{{ entry.eventId }}</span>
+      <span class="audit-rel">{{ formatRelative(entry.timestamp) }}</span>
     </template>
-    <span class="audit-rel">{{ formatRelative(entry.timestamp) }}</span>
+    <template v-else>
+      <span class="audit-stream">{{ visibleText }}</span>
+      <span class="audit-caret" aria-hidden="true"></span>
+    </template>
   </div>
 </template>
 
@@ -94,5 +151,25 @@ defineProps<Props>()
   margin-left: auto;
   color: var(--t3);
   font-size: 11px;
+}
+.audit-stream {
+  color: var(--t2);
+  font-family: var(--font-mono);
+  white-space: pre;
+}
+.audit-caret {
+  display: inline-block;
+  width: 1px;
+  height: 14px;
+  background: var(--t2);
+  vertical-align: -2px;
+  animation: audit-blink 600ms steps(2, end) infinite;
+}
+@keyframes audit-blink {
+  0%, 50% { opacity: 1; }
+  51%, 100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .audit-caret { display: none; }
 }
 </style>

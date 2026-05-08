@@ -1,25 +1,27 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { Exhibit } from '@/types'
+import type { FieldKind, HoverSource } from '@/composables/provenance'
 
 /**
  * LeftRecordCard — our prep center's record (warm canvas).
  *
- * Layout per DESIGN.md §6.3 (left column, 38% at 1440). Card chrome per §2.3
- * warm canvas surfaces (warm-card-bg + warm-card-border). t6 micro-label
- * "OUR RECORD" sits above the t1 shipment id. Below: a metadata row of
- * three mono labels (MerchantId, Channel, FBA Plan) and the manifest box
- * list. The first divergent box gets a 1.5px amber left-edge marker
- * (DESIGN.md §3.3 + §8.5 — color is never the only affordance).
- *
- * Phase 3 is static. Hover transitions only (DESIGN.md §5.1 dur-1).
+ * Phase 4 wires hover provenance: each cell that maps to a divergence
+ * field exposes `data-source-field="<kind>"` and emits hover events so
+ * the ConnectorOverlay can draw a bezier to the matching diff row.
  */
 
 interface Props {
   exhibit: Exhibit
+  /** Active provenance field, if any (drives row highlighting). */
+  activeField: FieldKind | null
+}
+interface Emits {
+  (e: 'hover-field', field: FieldKind | null, src: HoverSource): void
 }
 
 const props = defineProps<Props>()
+const emit = defineEmits<Emits>()
 
 // The first manifest box is the divergent one in the default exhibit. We
 // derive divergent-box-ids from the divergences list rather than hardcode:
@@ -35,6 +37,13 @@ const divergentBoxIds = computed(() => {
 
 function formatWeight(w: { value: number; unit: 'KG' | 'LB' }): string {
   return `${w.value.toFixed(1)} ${w.unit.toLowerCase()}`
+}
+
+function onCellEnter(field: FieldKind): void {
+  emit('hover-field', field, 'ours')
+}
+function onCellLeave(field: FieldKind): void {
+  emit('hover-field', null, 'ours')
 }
 </script>
 
@@ -68,18 +77,39 @@ function formatWeight(w: { value: number; unit: 'KG' | 'LB' }): string {
       <p class="section-label">MANIFEST · {{ exhibit.ours.manifest.length }} boxes</p>
       <ul class="manifest-list">
         <li
-          v-for="box in exhibit.ours.manifest"
+          v-for="(box, idx) in exhibit.ours.manifest"
           :key="box.boxId"
           class="manifest-row"
-          :class="{ 'divergent-row': divergentBoxIds.has(box.boxId) }"
+          :class="{
+            'divergent-row': divergentBoxIds.has(box.boxId),
+            'is-active': activeField !== null && idx === 0,
+          }"
         >
           <span class="manifest-glyph" aria-hidden="true">
             {{ divergentBoxIds.has(box.boxId) ? '~' : ' ' }}
           </span>
-          <span class="manifest-box-id">{{ box.boxId }}</span>
-          <span class="manifest-quantity">{{ box.quantity }}</span>
+          <span
+            class="manifest-box-id"
+            :data-source-field="idx === 0 ? 'box_id' : null"
+            :class="{ 'cell-active': idx === 0 && activeField === 'box_id' }"
+            @mouseenter="idx === 0 && onCellEnter('box_id')"
+            @mouseleave="idx === 0 && onCellLeave('box_id')"
+          >{{ box.boxId }}</span>
+          <span
+            class="manifest-quantity"
+            :data-source-field="idx === 0 ? 'quantity' : null"
+            :class="{ 'cell-active': idx === 0 && activeField === 'quantity' }"
+            @mouseenter="idx === 0 && onCellEnter('quantity')"
+            @mouseleave="idx === 0 && onCellLeave('quantity')"
+          >{{ box.quantity }}</span>
           <span class="manifest-quantity-unit">units</span>
-          <span class="manifest-weight">{{ formatWeight(box.boxWeight) }}</span>
+          <span
+            class="manifest-weight"
+            :data-source-field="idx === 0 ? 'box_weight' : null"
+            :class="{ 'cell-active': idx === 0 && activeField === 'box_weight' }"
+            @mouseenter="idx === 0 && onCellEnter('box_weight')"
+            @mouseleave="idx === 0 && onCellLeave('box_weight')"
+          >{{ formatWeight(box.boxWeight) }}</span>
         </li>
       </ul>
     </section>
@@ -100,12 +130,10 @@ function formatWeight(w: { value: number; unit: 'KG' | 'LB' }): string {
 .record-card:hover {
   border-color: var(--warm-card-border-hover);
 }
-/* When a child .divergent-row is hovered, lift the whole card to the
-   active border state (teal at 32%). Phase 4 will replace this with
-   provenance-driven state. */
-.record-card:has(.divergent-row:hover) {
-  border-color: var(--warm-card-border-active);
-}
+/* Phase 4: card-level border activation comes from provenance state.
+   When ConnectorOverlay is drawing TO this card, an outer wrapper or
+   parent class can lift the border. Inline `:has` removed in favor of
+   provenance-driven highlighting at the cell level. */
 
 /* Header --------------------------------------------------------------- */
 .card-header {
@@ -243,5 +271,26 @@ function formatWeight(w: { value: number; unit: 'KG' | 'LB' }): string {
   color: var(--t2);
   text-align: right;
   min-width: 64px;
+}
+
+/* Provenance highlight — when a diff row is hovered, the matching cell
+   on this card lights up with a teal background wash. Reduced-motion
+   inherits the same outline since no SVG connector renders. */
+.manifest-box-id,
+.manifest-quantity,
+.manifest-weight {
+  border-radius: 2px;
+  padding: 0 2px;
+  margin: 0 -2px;
+  transition: background var(--dur-1) var(--ease-in),
+    color var(--dur-1) var(--ease-in);
+}
+.cell-active {
+  background: rgba(22, 166, 121, 0.14);
+  color: var(--accent-teal-soft);
+  outline: 1px solid rgba(22, 166, 121, 0.32);
+}
+.manifest-row.is-active {
+  background: rgba(22, 166, 121, 0.04);
 }
 </style>
