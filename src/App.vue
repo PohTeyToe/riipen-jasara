@@ -84,6 +84,10 @@ const currentExhibit = ref(exhibits[0])
   position: relative;
   display: grid;
   grid-template-rows: var(--header-strip-h) 1fr var(--audit-row-h);
+  /* Explicit single-column track with `minmax(0, 1fr)` so the implicit column
+     can shrink below intrinsic content width — without this the JSON body
+     forces the .app-root grid column to ~1000px at 768. */
+  grid-template-columns: minmax(0, 1fr);
   min-height: 100vh;
   width: 100%;
   color: var(--t2);
@@ -175,10 +179,17 @@ const currentExhibit = ref(exhibits[0])
   position: relative;
   z-index: 1;
   display: grid;
-  /* 38% / 24% / 38% — gutter is the canvas hairline itself, not a column. */
-  grid-template-columns: 38fr 24fr 38fr;
+  /* 34% / 32% / 34% — rebalanced from the original 38/24/38 (Phase 3.5).
+     Central identifiers like `MFC-44021-A` and `12.6 kg` were ellipsizing
+     in the diff column; ~115px pulled inward fixes the truncation without
+     starving the cards. Gutter is the canvas hairline itself, not a column. */
+  grid-template-columns: 34fr 32fr 34fr;
   align-items: stretch;
   min-height: 0;
+  /* The reconcile-area is itself a grid item of `.app-root`; without
+     `min-width: 0` it cannot shrink below the JSON body's intrinsic
+     content width and overflows the viewport at 768. */
+  min-width: 0;
 }
 .record-slot,
 .diff-slot,
@@ -192,7 +203,9 @@ const currentExhibit = ref(exhibits[0])
 /* 1024 viewport adjustments (DESIGN.md §6.4) ------------------------------ */
 @media (max-width: 1280px) {
   .reconcile-area {
-    grid-template-columns: 36fr 28fr 36fr;
+    /* 32 / 36 / 32 at 1024 — slightly more weight to the diff column at
+       the smaller breakpoint to absorb shorter card widths gracefully. */
+    grid-template-columns: 32fr 36fr 32fr;
   }
 }
 

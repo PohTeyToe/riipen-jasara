@@ -188,7 +188,9 @@ function formatWeight(w: { value: number; unit: 'KG' | 'LB' }): string {
 }
 .manifest-row {
   display: grid;
-  grid-template-columns: 12px 1fr auto auto auto;
+  /* `minmax(0, 1fr)` on the box-id column lets it ellipsize first instead
+     of starving the quantity/weight columns at narrow widths (Phase 3.5). */
+  grid-template-columns: 12px minmax(0, 1fr) auto auto auto;
   gap: 12px;
   align-items: center;
   height: 32px;
@@ -222,6 +224,10 @@ function formatWeight(w: { value: number; unit: 'KG' | 'LB' }): string {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  /* Allow the grid track to shrink below the intrinsic content width so the
+     box id ellipsizes before the quantity/weight columns get pushed off
+     screen at 768. */
+  min-width: 0;
 }
 .manifest-quantity {
   color: var(--t1);

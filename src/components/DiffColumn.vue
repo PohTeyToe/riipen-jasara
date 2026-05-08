@@ -33,7 +33,12 @@ function severityGlyph(s: DivergenceRow['severity']): string {
     case 'amber':
       return '~'
     case 'info':
-      return '·'
+      // `≈` (U+2248 almost-equal-to) reads as "approximately matches" —
+      // the within-tolerance assertion. Differentiated from `~` (loose
+      // squiggle, divergence) and avoids collision with `·` (the meta-
+      // strip separator role used by RightAmazonPayloadCard, ShipmentHeader,
+      // and AuditRow).
+      return '≈'
   }
 }
 
@@ -90,23 +95,14 @@ function resolutionLabel(r: DivergenceRow['recommendedResolution']): string {
 
 <style scoped>
 .diff-column {
-  /* The column sits inside the canvas grid. Its background uses canvas-mid
-     (a graphite halfway between warm and cool) so the column reads as the
-     seam itself. DESIGN.md §6.3 prescribes a "graphite mid-tone" or
-     "subtle glow" on the seam side — we use the mid-tone fill as the
-     primary affordance and rely on the canvas-divider hairline being
-     visible behind any non-row gap. */
+  /* The column itself is canvas-transparent — the warm and cool canvases
+     show through. The seam-bridge gesture lives entirely on the diff rows
+     via per-row outward 12px box-shadows (DESIGN.md §6.3). No column-level
+     fill, no third surface. */
   position: relative;
   height: 100%;
   padding: 16px 12px;
-  /* Mid-tone fills the entire column. Reads as a 3rd surface bridging the
-     two canvases. */
-  background: linear-gradient(
-    to right,
-    var(--canvas-warm) 0%,
-    #161920 50%,
-    var(--canvas-cool) 100%
-  );
+  background: transparent;
 }
 
 /* Header --------------------------------------------------------------- */
@@ -255,19 +251,25 @@ function resolutionLabel(r: DivergenceRow['recommendedResolution']): string {
 }
 
 /* Resolution hint ------------------------------------------------------ */
+/* The hint reads as a column legend, not an outlined chip. A single 1px
+   left edge in t3 at 16% opacity sits inside the row's right margin and
+   reads as a section break; no border around the whole element so the
+   chip never reads as "almost a button" (DESIGN.md §6.3 / §8.5 — Phase
+   4 owns the actual click target). The 8px left padding plus left edge
+   replaces the previous 14px border + padding-left perimeter. */
 .resolution-hint {
   font-size: 10px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--t3);
   white-space: nowrap;
-  padding: 2px 6px;
-  border: 1px solid rgba(255, 255, 255, 0.04);
-  border-radius: 3px;
+  padding: 2px 0 2px 8px;
+  /* `--t3` is `#7a818e`; 16% opacity = `rgba(122, 129, 142, 0.16)`. Hardcoded
+     because no token names this shade. */
+  border-left: 1px solid rgba(122, 129, 142, 0.16);
   font-weight: 500;
 }
 .diff-row:hover .resolution-hint {
   color: var(--t2);
-  border-color: rgba(255, 255, 255, 0.08);
 }
 </style>

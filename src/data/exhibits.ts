@@ -99,6 +99,8 @@ const boxIdNull: Exhibit = {
       },
     ],
     pagination: { nextToken: null },
+  },
+  theirsMeta: {
     requestId: 'a8f2d1c4-7b3e-4f15-9c8d-2e1a4b6c7f93',
     serverTime: '2026-05-08T19:41:21Z',
   },
@@ -179,7 +181,9 @@ const shortPick: Exhibit = {
       },
     ],
     pagination: { nextToken: null },
-    requestId: 'b9e1f3d5-8c4a-5g26-0d9e-3f2b5c7d8e04',
+  },
+  theirsMeta: {
+    requestId: 'b9e1d2c3-4f5a-4b8c-9d6e-2f7a1c4b8d56',
     serverTime: '2026-05-08T18:14:03Z',
   },
   divergences: [
@@ -244,7 +248,9 @@ const carrierWeightRejected: Exhibit = {
       },
     ],
     pagination: { nextToken: null },
-    requestId: 'c0d2e4f6-9d5b-6h37-1e0f-4g3c6d8e9f15',
+  },
+  theirsMeta: {
+    requestId: 'c0d2e3f4-5a6b-4c7d-8e9f-1a2b3c4d5e67',
     serverTime: '2026-05-08T16:49:52Z',
   },
   divergences: [

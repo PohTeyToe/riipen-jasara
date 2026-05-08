@@ -75,10 +75,23 @@ export interface AmazonInboundPlanBox {
 
 /**
  * Wrapper response for `GET /inbound/v0/plans/{planId}/boxes`.
+ *
+ * Only what the SP-API actually puts in the response body. `requestId` and
+ * `serverTime` are HTTP response headers (`x-amzn-RequestId`, `Date`), not
+ * body fields — see `AmazonInboundPlanMetadata`.
  */
 export interface AmazonInboundPlanResponse {
   boxes: AmazonInboundPlanBox[]
   pagination: { nextToken: string | null }
+}
+
+/**
+ * SP-API response metadata sourced from HTTP headers, not the body. The
+ * meta-strip above the JSON renders these; the JSON body never does.
+ *   - `requestId` from `x-amzn-RequestId`
+ *   - `serverTime` from the response `Date` header
+ */
+export interface AmazonInboundPlanMetadata {
   requestId: string
   serverTime: string
 }
@@ -134,9 +147,12 @@ export interface AuditEntry {
 // -- Composite exhibit ----------------------------------------------------
 
 /**
- * A complete preset for the demo: our record + Amazon's response + the
- * three divergence rows that should appear in the center column. Phase 6
- * cycles through `exhibits[]`.
+ * A complete preset for the demo: our record + Amazon's response (body)
+ * + the response metadata (headers) + the three divergence rows that
+ * should appear in the center column. Phase 6 cycles through `exhibits[]`.
+ *
+ * `theirs` is body-only. `theirsMeta` carries the headers (requestId,
+ * serverTime) that the meta-strip above the JSON renders.
  */
 export interface Exhibit {
   id: string
@@ -144,5 +160,6 @@ export interface Exhibit {
   description: string
   ours: ShipmentRecord
   theirs: AmazonInboundPlanResponse
+  theirsMeta: AmazonInboundPlanMetadata
   divergences: DivergenceRow[]
 }

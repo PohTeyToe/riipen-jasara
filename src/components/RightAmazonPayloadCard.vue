@@ -6,11 +6,14 @@ import type { AmazonInboundPlanResponse, Exhibit } from '@/types'
  * RightAmazonPayloadCard — the cool-canvas surface holding Amazon's
  * `listInboundPlanBoxes` response as raw JSON.
  *
- * Layout per DESIGN.md §6.3 (right column, 38% at 1440). Card chrome per
+ * Layout per DESIGN.md §6.3 (right column, 34% at 1440). Card chrome per
  * §2.3 cool canvas surfaces. Header strip carries the SP-API path in
  * mono t2, a t6 micro-label "AMAZON SP-API" above it, and a "200 OK"
  * chip at right. Below the header: a single-line metadata strip with
- * `requestId`, `serverTime`, and `cache: MISS`, all mono t5.
+ * `requestId`, `serverTime`, and `pagination.nextToken`, all mono t5.
+ * `requestId` and `serverTime` are sourced from HTTP response headers
+ * (`x-amzn-RequestId`, `Date`) — they live in `exhibit.theirsMeta`, not
+ * the JSON body, mirroring real SP-API.
  *
  * Body is a syntax-minimal JSON dump. Each line is wrapped in
  * `<div class="json-line">` so Phase 4 can target lines individually for
@@ -29,8 +32,17 @@ interface Props {
 const props = defineProps<Props>()
 
 const planId = computed(() => props.exhibit.ours.fbaPlanId)
+// `requestId` is sourced from the `x-amzn-RequestId` header (carried in
+// `theirsMeta`), not from the JSON body. The body never holds it.
 const responseShortId = computed(() =>
-  props.exhibit.theirs.requestId.slice(0, 8)
+  props.exhibit.theirsMeta.requestId.slice(0, 8)
+)
+// nextToken summary for the meta-strip — replaces the previous `cache: MISS`
+// line, which was a Cloudflare convention not an SP-API one.
+const nextTokenLabel = computed(() =>
+  props.exhibit.theirs.pagination.nextToken === null
+    ? 'null'
+    : props.exhibit.theirs.pagination.nextToken
 )
 
 interface JsonLine {
@@ -189,7 +201,11 @@ function payloadToLines(p: AmazonInboundPlanResponse): JsonLine[] {
 
   out.push({ text: '],', indent: 1, segments: [{ kind: 'punct', text: '],' }] })
 
-  // pagination
+  // pagination — the only remaining body key. Real SP-API returns
+  // `requestId` and `serverTime` in HTTP headers (`x-amzn-RequestId`,
+  // `Date`), NOT inside the body. Those are rendered by the meta-strip
+  // above, sourced from `theirsMeta`. No trailing comma here because
+  // pagination is now the last key in the body.
   out.push({
     text: '"pagination": { "next_token": ',
     indent: 1,
@@ -201,34 +217,15 @@ function payloadToLines(p: AmazonInboundPlanResponse): JsonLine[] {
       ...(p.pagination.nextToken === null
         ? [
             { kind: 'null' as const, text: 'null' },
-            { kind: 'punct' as const, text: ' },' },
+            { kind: 'punct' as const, text: ' }' },
           ]
         : [
             { kind: 'string' as const, text: `"${p.pagination.nextToken}"` },
-            { kind: 'punct' as const, text: ' },' },
+            { kind: 'punct' as const, text: ' }' },
           ]),
     ],
   })
 
-  out.push({
-    text: `"request_id": "${p.requestId}",`,
-    indent: 1,
-    segments: [
-      { kind: 'key', text: '"request_id"' },
-      { kind: 'punct', text: ': ' },
-      { kind: 'string', text: `"${p.requestId}"` },
-      { kind: 'punct', text: ',' },
-    ],
-  })
-  out.push({
-    text: `"server_time": "${p.serverTime}"`,
-    indent: 1,
-    segments: [
-      { kind: 'key', text: '"server_time"' },
-      { kind: 'punct', text: ': ' },
-      { kind: 'string', text: `"${p.serverTime}"` },
-    ],
-  })
   out.push({ text: '}', indent: 0, segments: [{ kind: 'punct', text: '}' }] })
 
   return out
@@ -252,6 +249,9 @@ const lines = computed(() => payloadToLines(props.exhibit.theirs))
 
     <div class="card-divider" aria-hidden="true" />
 
+    <!-- Meta-strip carries the response metadata sourced from the SP-API
+         HTTP headers (x-amzn-RequestId, Date), NOT the response body. The
+         JSON body itself never renders these. -->
     <div class="meta-strip">
       <span class="meta-pair">
         <span class="meta-key">requestId</span>
@@ -262,13 +262,13 @@ const lines = computed(() => payloadToLines(props.exhibit.theirs))
       <span class="meta-pair">
         <span class="meta-key">serverTime</span>
         <span class="meta-sep">:</span>
-        <span class="meta-val">{{ exhibit.theirs.serverTime }}</span>
+        <span class="meta-val">{{ exhibit.theirsMeta.serverTime }}</span>
       </span>
       <span class="meta-sep meta-dot">·</span>
       <span class="meta-pair">
-        <span class="meta-key">cache</span>
+        <span class="meta-key">pagination.nextToken</span>
         <span class="meta-sep">:</span>
-        <span class="meta-val">MISS</span>
+        <span class="meta-val">{{ nextTokenLabel }}</span>
       </span>
     </div>
 
