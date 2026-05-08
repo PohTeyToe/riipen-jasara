@@ -10,15 +10,9 @@
     />
     <meta name="color-scheme" content="dark" />
     <title>Reconcile · concept demo · riipen-jasara</title>
-    <!-- Inter Display (500, 600), Inter (400, 500, 600), JetBrains Mono (400, 500).
-         Brief Phase 2 §C: <link> over npm @fontsource for SSR predictability and
-         smaller bundle. Weights match DESIGN.md §4.1. -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Inter+Display:wght@500;600&family=JetBrains+Mono:wght@400;500&display=swap"
-    />
+    <!-- Fonts are self-hosted via @fontsource (DESIGN.md §11). See src/main.ts
+         for the explicit weight imports. Self-hosting removes the FOUT on the
+         Phase 4 typewriter and the Vercel-time dependency on Google Fonts. -->
   </head>
   <body>
     <div id="app"></div>

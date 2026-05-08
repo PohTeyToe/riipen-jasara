@@ -74,16 +74,14 @@ watch(
             <p>
               Reconcile Theater is a concept-level mock built solo as a Riipen
               application artifact. Mock data only, not derived from any
-              internal source. Not affiliated with PrepBusiness or Jasara
-              Technology. UI styling is generic-shaped, not a clone of their
-              product.
+              internal source. Not affiliated with PrepBusiness or Jasara.
             </p>
             <p>
               One screen, one shipment, two data streams converging on one
               decision: our prep record on the left, the Amazon
               <span class="mono">listInboundPlanBoxes</span> payload on the
-              right, a field-level diff in the middle, and a single mono audit
-              row at the bottom.
+              right, a divergence column in the middle, and a single mono
+              audit row at the bottom.
             </p>
             <p class="dialog-meta">Stack: Vue 3 · TypeScript · Vite · Tailwind v4.</p>
           </div>

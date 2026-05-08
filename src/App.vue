@@ -71,7 +71,6 @@ const aboutOpen = ref(false)
   grid-template-rows: var(--header-strip-h) 1fr var(--audit-row-h);
   min-height: 100vh;
   width: 100%;
-  background: var(--canvas-warm);
   color: var(--t2);
   overflow-x: hidden;
 }
@@ -119,8 +118,8 @@ const aboutOpen = ref(false)
   height: var(--header-strip-h);
   padding: 0 16px;
   /* No background — the canvas underlay shows through so the warm/cool split
-     extends through the header. */
-  border-bottom: 1px solid var(--hairline);
+     extends through the header. No bottom border either; DESIGN.md §2.2
+     reserves the canvas seam as the only hairline on screen. */
 }
 .header-id-slot {
   flex: 1;
@@ -148,8 +147,8 @@ const aboutOpen = ref(false)
   border-color: rgba(22, 166, 121, 0.50);
 }
 .concept-pill:focus-visible {
-  outline: 2px solid rgba(22, 166, 121, 0.60);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
 }
 
 /* Main reconcile area (DESIGN.md §6.3) ------------------------------------ */
@@ -217,7 +216,8 @@ const aboutOpen = ref(false)
   align-items: center;
   height: var(--audit-row-h);
   padding: 0 16px;
-  border-top: 1px solid var(--hairline);
+  /* No top border — region separation comes from mono font + audit-row-h.
+     DESIGN.md §2.2 reserves the canvas seam as the only hairline on screen. */
   font-family: var(--font-mono);
   font-size: 11px;
   line-height: 16px;

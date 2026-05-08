@@ -8,8 +8,12 @@
 
 @theme {
   /* type families ---------------------------------------------------------- */
-  --font-display: 'Inter Display', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --font-body:    'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  /* `@fontsource/inter-display` is not published on npm; we substitute the
+     variable Inter (`Inter Variable`, weight axis 100..900) so display weights
+     500/600 still resolve from a self-hosted axis. The original `'Inter
+     Display'` token is kept first for any future drop-in. */
+  --font-display: 'Inter Display', 'Inter Variable', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-body:    'Inter', 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-mono:    'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   /* legacy alias kept so any stray Tailwind `font-sans` consumer still resolves */
   --font-sans:    var(--font-body);
@@ -17,20 +21,21 @@
   /* canvases (DESIGN.md §2.1) --------------------------------------------- */
   --canvas-warm:        #1a1d24;  /* left half — our prep record */
   --canvas-cool:        #13161c;  /* right half — Amazon payload */
-  --canvas-mid:         #161920;
   --hairline:           #0d1015;
 
   /* warm canvas surfaces (DESIGN.md §2.3) ---------------------------------- */
-  --warm-card-bg:            #1d2028;
-  --warm-card-border:        #262a33;
-  --warm-card-border-hover:  #323743;
-  --warm-inset-divider:      #22252e;
+  --warm-card-bg:               #1d2028;
+  --warm-card-border:           #262a33;
+  --warm-card-border-hover:     #323743;
+  --warm-card-border-active:    rgba(22, 166, 121, 0.32);
+  --warm-inset-divider:         #22252e;
 
   /* cool canvas surfaces (DESIGN.md §2.3) ---------------------------------- */
-  --cool-card-bg:            #161a21;
-  --cool-card-border:        #1f232c;
-  --cool-card-border-hover:  #2a2f3a;
-  --cool-inset-divider:      #1c1f27;
+  --cool-card-bg:               #161a21;
+  --cool-card-border:           #1f232c;
+  --cool-card-border-hover:     #2a2f3a;
+  --cool-card-border-active:    rgba(22, 166, 121, 0.32);
+  --cool-inset-divider:         #1c1f27;
 
   /* text emphasis tiers — same ramp on both canvases (DESIGN.md §2.4) ------ */
   --t1: #ecf0f5;
@@ -63,6 +68,10 @@
   --header-strip-h:   56px;
   --audit-row-h:      28px;
   --drawer-h:         240px;
+
+  /* focus ring (DESIGN.md §8.2) -------------------------------------------- */
+  --focus-ring:        2px solid rgba(22, 166, 121, 0.60);
+  --focus-ring-offset: 2px;
 }
 
 @layer base {
@@ -86,8 +95,8 @@
 
   *:focus-visible {
     /* DESIGN.md §8.2 — uniform focus ring */
-    outline: 2px solid rgba(22, 166, 121, 0.60);
-    outline-offset: 2px;
+    outline: var(--focus-ring);
+    outline-offset: var(--focus-ring-offset);
     border-radius: 6px;
   }
 }
