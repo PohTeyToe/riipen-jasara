@@ -179,7 +179,7 @@ function buildAuditEntry(
     subject,
     note,
     // Deterministic ULID-shape — Crockford base32, 26 chars.
-    eventId: 'evt_01HXGM4K7P0Z3J9R8X2A1QB6T',
+    eventId: 'evt_01HXGM4K7P0Z3J9R8X2A1QB6TZ',
   }
 }
 

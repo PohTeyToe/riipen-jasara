@@ -48,6 +48,12 @@ const emit = defineEmits<Emits>()
 const FIRST_FIRE_MS = 0
 const SECOND_FIRE_MS = 240
 const THIRD_FIRE_MS = 540
+// Signature pulse duration matches --dur-4 (DESIGN.md §5). Sequencing-
+// not-theatre per Phase 4.5 / Flag 4 precedent: named so the next agent
+// doesn't re-litigate.
+const SIGNATURE_PULSE_MS = 320
+// One frame at 60fps; forces class-swap animation reset between pulses.
+const PULSE_RESTART_GAP_MS = 16
 
 /** How many of the three events have streamed in. */
 const firedCount = ref<number>(0)
@@ -69,8 +75,11 @@ function clearTimers(): void {
 
 function fireEvent(idx: number): void {
   firedCount.value = Math.max(firedCount.value, idx + 1)
-  if (!manualSelection.value) {
-    selectedIdx.value = idx
+  // Pin-first: the right pane stays on event 0 throughout the stream.
+  // Standard motion now matches the reduced-motion default. The signature
+  // pulse fires only when the right pane actually shows this index, which
+  // for the initial firing is true exactly once (idx === 0).
+  if (selectedIdx.value === idx) {
     triggerSignaturePulse()
   }
 }
@@ -83,9 +92,9 @@ function triggerSignaturePulse(): void {
     signaturePulse.value = true
     const t = window.setTimeout(() => {
       signaturePulse.value = false
-    }, 320)
+    }, SIGNATURE_PULSE_MS)
     timeouts.push(t)
-  }, 16)
+  }, PULSE_RESTART_GAP_MS)
 }
 
 watch(
@@ -384,6 +393,37 @@ function statusChip(status: number): string {
 function retryChip(retryCount: number): string {
   return `r${retryCount}`
 }
+
+/**
+ * Footer attempt label. On a clean 200 with zero retries, render
+ * `attempt 1/9` (one successful attempt out of 1+8 retries-permitted).
+ * After any retry, render `retry N/8` so the operator sees the budget
+ * spent. Phase 5.5 critique: `retry 0/8` next to a 200 OK reads as
+ * "this almost failed" — it didn't.
+ */
+function attemptLabel(d: WebhookEvent['delivery']): string {
+  if (d.retryCount === 0 && d.status === 200 && d.statusText === 'OK') {
+    return `attempt 1/${d.retryMax + 1}`
+  }
+  return `retry ${d.retryCount}/${d.retryMax}`
+}
+
+/**
+ * Truncate the signature value for the header list. Format:
+ * `t=<unix>,v1=<first8>…<last8>`. Full value lives in the `title=`
+ * attribute of the rendered span (browser-native hover-to-reveal,
+ * which is allowed per the no-tooltip rule — `title=` is browser
+ * chrome, not a designed tooltip).
+ */
+function truncateSignature(value: string): string {
+  // Match `t=<digits>,v1=<hex>` and shorten the v1 portion only.
+  const m = /^(t=\d+,v1=)([0-9a-fA-F]+)$/.exec(value)
+  if (!m) return value
+  const prefix = m[1]
+  const hex = m[2]
+  if (hex.length <= 18) return value // already short, no point shrinking
+  return `${prefix}${hex.slice(0, 8)}…${hex.slice(-8)}`
+}
 </script>
 
 <template>
@@ -461,7 +501,14 @@ function retryChip(retryCount: number): string {
                 }"
               >
                 <span class="header-name">{{ hdr.name }}</span><span class="header-colon">:</span>
-                <span class="header-value">{{ hdr.value }}</span>
+                <span
+                  class="header-value"
+                  :title="hdr.name === 'X-PrepBusiness-Signature' ? hdr.value : undefined"
+                >{{
+                  hdr.name === 'X-PrepBusiness-Signature'
+                    ? truncateSignature(hdr.value)
+                    : hdr.value
+                }}</span>
               </li>
             </ul>
           </section>
@@ -489,8 +536,7 @@ function retryChip(retryCount: number): string {
 
           <footer class="detail-footer" aria-label="Delivery state">
             <span class="footer-pair">
-              <span class="footer-key">retry</span>
-              <span class="footer-val">{{ selected.delivery.retryCount }}/{{ selected.delivery.retryMax }}</span>
+              <span class="footer-val">{{ attemptLabel(selected.delivery) }}</span>
             </span>
             <span class="footer-dot">·</span>
             <span class="footer-pair">
