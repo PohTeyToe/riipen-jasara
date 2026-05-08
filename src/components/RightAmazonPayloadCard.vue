@@ -52,6 +52,10 @@ interface Emits {
 const props = defineProps<Props>()
 const emit = defineEmits<Emits>()
 
+// Motion timing constants. See DESIGN.md §5.3 for budget reasoning.
+const HEADER_PHASE_MS = 400
+const BODY_BUDGET_MS = 1000
+
 const planId = computed(() => props.exhibit.ours.fbaPlanId)
 const responseShortId = computed(() =>
   props.exhibit.theirsMeta.requestId.slice(0, 10)
@@ -327,13 +331,13 @@ watch(
   () => props.phase,
   (next) => {
     if (next === 'typing-header') {
-      // Header phase: schedule advance after 400ms (DESIGN.md §5.3 budget).
+      // Header phase: schedule advance after HEADER_PHASE_MS (DESIGN.md §5.3).
       // The header strip is already rendered in template; we just hold here.
       cursor.value = 0
       flashing.value = new Set()
       const timeoutId = window.setTimeout(() => {
         emit('header-typed')
-      }, 400)
+      }, HEADER_PHASE_MS)
       registerCleanup(() => clearTimeout(timeoutId))
     } else if (next === 'typing-body') {
       startBodyTypewriter()
@@ -369,11 +373,11 @@ function startBodyTypewriter(): void {
     emit('body-typed')
     return
   }
-  // Cadence: hit the 1.0s body-phase budget from DESIGN.md §5.3 — total
-  // chars / 1.0s. The brief's literal "38 chars/sec" math doesn't reach
-  // 880 chars in 1.05s (it implies ~40), so the budget wins. Lines still
-  // land sequentially; the per-line rhythm reads as "fast machine type."
-  const cadence = Math.max(38, Math.round(totalChars.value / 1.0))
+  // Cadence: derive from BODY_BUDGET_MS budget. See DESIGN.md §5.3 for budget.
+  // Cadence falls out as totalChars / (BODY_BUDGET_MS / 1000); the budget is
+  // the spec, the cps is derived. Lines land sequentially; the per-line
+  // rhythm reads as "fast machine type."
+  const cadence = Math.max(1, Math.round(totalChars.value / (BODY_BUDGET_MS / 1000)))
   const handle = runTypewriter(totalChars.value, cadence, (count) => {
     // Detect lines that just finished crossing into "landed" so we can
     // flash them once.

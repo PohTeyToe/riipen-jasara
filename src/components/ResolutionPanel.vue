@@ -135,10 +135,10 @@ function hideTooltip(): void {
         role="tooltip"
       >
         <p class="tooltip-line">
-          Concept handler — same shape as the v0.11.3 fix in
+          Concept handler, same shape as the v0.11.3 fix in
           <code>jasara/php-amzn-selling-partner-api</code> PR #100. When
           SP-API returns <code>box_id: null</code>, fall back to
-          <code>(externalContainerIdentifier, planId, asin[])</code>
+          <code>(externalContainerIdentifier, fbaInboundPlanId)</code>
           as a compound match key.
         </p>
         <a
@@ -250,7 +250,7 @@ function hideTooltip(): void {
   font-size: 11px;
   color: var(--accent-teal-soft);
   text-decoration: none;
-  border-bottom: 1px dotted rgba(22, 166, 121, 0.32);
+  border-bottom: 1px dotted rgba(22, 166, 121, 0.50);
 }
 .tooltip-link:hover {
   color: var(--t1);

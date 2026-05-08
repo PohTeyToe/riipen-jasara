@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch, onBeforeUnmount } from 'vue'
-import { formatDateTime, formatRelative } from '@/utils/format'
+import { formatDateTime } from '@/utils/format'
 import { runTypewriter, type TypewriterControl } from '@/composables/typewriter'
 
 /**
@@ -37,6 +37,9 @@ const props = withDefaults(defineProps<Props>(), {
   reduced: false,
 })
 
+// Motion timing constant. See DESIGN.md §5.3 for budget.
+const AUDIT_BUDGET_MS = 1000
+
 /** Static text used by the typewriter to compute total length. */
 const composed = computed(() => {
   if (!props.entry) return ''
@@ -62,11 +65,11 @@ watch(
       return
     }
     cursor.value = 0
-    // Cadence: budget ~1.0s for the audit row total write (DESIGN.md §5.3).
-    // The brief's literal "42 chars/sec" math doesn't match the ~140-char
-    // line ending in ~1s — back into the budget instead.
+    // Cadence: derive from AUDIT_BUDGET_MS. See DESIGN.md §5.3 for budget.
+    // Cadence falls out as len / (AUDIT_BUDGET_MS / 1000); the budget is the
+    // spec, the cps is derived.
     const len = composed.value.length
-    const cadence = Math.max(42, Math.round(len / 1.0))
+    const cadence = Math.max(1, Math.round(len / (AUDIT_BUDGET_MS / 1000)))
     const handle = runTypewriter(len, cadence, (count) => {
       cursor.value = count
     })
@@ -98,11 +101,10 @@ const visibleText = computed(() => composed.value.slice(0, cursor.value))
       <span class="audit-action">{{ entry.action }} {{ entry.subject }}</span>
       <template v-if="entry.note">
         <span class="audit-sep">·</span>
-        <span class="audit-note">{{ entry.note }}</span>
+        <span class="audit-note" :title="entry.note">{{ entry.note }}</span>
       </template>
       <span class="audit-sep">·</span>
       <span class="audit-event-id">{{ entry.eventId }}</span>
-      <span class="audit-rel">{{ formatRelative(entry.timestamp) }}</span>
     </template>
     <template v-else>
       <span class="audit-stream">{{ visibleText }}</span>
@@ -126,31 +128,36 @@ const visibleText = computed(() => composed.value.slice(0, cursor.value))
   font-feature-settings: 'tnum' 1, 'cv02', 'cv03';
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
+  /* eventId must always render in full so operators can grep for the
+     ULID. The `audit-note` span absorbs any overflow via its own
+     ellipsis; the row itself does not truncate. */
 }
 .audit-ts {
   color: var(--t3);
+  flex-shrink: 0;
 }
 .audit-actor {
   color: var(--t1);
   font-weight: 500;
+  flex-shrink: 0;
 }
 .audit-action {
   color: var(--t2);
+  flex-shrink: 0;
 }
 .audit-note {
   color: var(--t2);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .audit-event-id {
   color: var(--t3);
+  flex-shrink: 0;
 }
 .audit-sep {
   color: var(--t3);
-}
-.audit-rel {
-  margin-left: auto;
-  color: var(--t3);
-  font-size: 11px;
+  flex-shrink: 0;
 }
 .audit-stream {
   color: var(--t2);

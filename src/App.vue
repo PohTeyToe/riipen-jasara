@@ -35,6 +35,11 @@ import type { AuditEntry, DivergenceRow } from '@/types'
 const aboutOpen = ref(false)
 const currentExhibit = ref(exhibits[0])
 
+// settle pause between last resolution committed and audit row write;
+// intentionally outside the four-token motion ladder because it's
+// sequencing not theatre
+const RESOLUTION_SETTLE_MS = 280
+
 const clock = usePhaseClock()
 const provenance = useProvenance()
 const resolutions = useResolutions()
@@ -71,7 +76,7 @@ watch(
     if (resolutions.allCommitted(currentExhibit.value.divergences)) {
       // Tiny tick before flipping so the operator sees the last chip's
       // committed state for a moment before the audit row writes.
-      window.setTimeout(() => clock.advance('all-resolved'), 280)
+      window.setTimeout(() => clock.advance('all-resolved'), RESOLUTION_SETTLE_MS)
     }
   },
   { deep: true }

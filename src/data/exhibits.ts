@@ -119,7 +119,7 @@ const boxIdNull: Exhibit = {
       theirsValue: '20',
       severity: 'amber',
       recommendedResolution: 'trust_ours',
-      note: 'Manifest packed at 18; Amazon scanned 20 — likely overscan on inbound belt.',
+      note: 'Manifest packed at 18; Amazon scanned 20; likely overscan on inbound belt.',
     },
     {
       field: 'box_weight',
