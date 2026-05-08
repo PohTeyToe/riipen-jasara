@@ -6,22 +6,28 @@
 // truth. Phases run linearly start → end on page load and on
 // "reset to next exhibit" (Phase 6 reuses the reset hook).
 //
-// Phases (DESIGN.md §5.2):
+// Phases (DESIGN.md §5.2 + Phase 5 brief):
 //
 //   idle               — pre-mount; nothing visible yet animating
 //   typing-header      — right card header strip + meta-strip render
 //                        in place; meta values appear simultaneously
 //                        (no per-char typewriter on meta).      ~400ms
 //   typing-body        — JSON body lines stream in char-by-char.
-//                        38 chars/sec baseline.                ~1000ms
+//                        Cadence derived from BODY_BUDGET_MS.   ~1000ms
 //   diffs-arriving     — three diff rows materialize 80ms-staggered
 //                        with a 240ms slide-up.                ~400ms
 //   awaiting-resolutions
 //                      — operator clicks each diff row, picks a
 //                        resolution chip. No timer; advances when
 //                        all three rows are resolved.
-//   all-resolved       — audit row writes character-by-character at
-//                        42 chars/sec. ~1000ms.
+//   all-resolved       — audit row writes character-by-character.
+//                        Cadence derived from AUDIT_BUDGET_MS. ~1000ms
+//   webhooks-firing    — webhook drawer slides up; three events stream
+//                        in over ~600ms (FIRST_FIRE_MS, SECOND_FIRE_MS,
+//                        THIRD_FIRE_MS in WebhookDrawer.vue).
+//   flow-complete      — page is in steady state. User can hover, click
+//                        rows, click events. No further automatic
+//                        motion (Phase 6 wires the cycler).
 //
 // The hook returns reactive refs + advancer functions. Components do
 // not own timers; only the App.vue mount calls `start()`.
@@ -35,6 +41,8 @@ export type Phase =
   | 'diffs-arriving'
   | 'awaiting-resolutions'
   | 'all-resolved'
+  | 'webhooks-firing'
+  | 'flow-complete'
 
 export interface PhaseClock {
   /** Current phase. */
@@ -43,8 +51,12 @@ export interface PhaseClock {
   cardsLanded: Ref<boolean>
   /** True once `phase` has reached `awaiting-resolutions`. */
   diffsArrived: Ref<boolean>
-  /** True once `phase` is `all-resolved`. */
+  /** True once `phase` is `all-resolved` or beyond. */
   allResolved: Ref<boolean>
+  /** True once the webhook drawer is open (firing or complete). */
+  drawerLanded: Ref<boolean>
+  /** True once the entire flow has reached `flow-complete`. */
+  flowComplete: Ref<boolean>
   /** Whether the user has reduced motion enabled. */
   reduced: Ref<boolean>
   /** Kick off the sequence. Idempotent: subsequent calls are ignored. */
@@ -64,13 +76,27 @@ export function usePhaseClock(): PhaseClock {
     () =>
       phase.value === 'diffs-arriving' ||
       phase.value === 'awaiting-resolutions' ||
-      phase.value === 'all-resolved'
+      phase.value === 'all-resolved' ||
+      phase.value === 'webhooks-firing' ||
+      phase.value === 'flow-complete'
   )
   const diffsArrived = computed(
     () =>
-      phase.value === 'awaiting-resolutions' || phase.value === 'all-resolved'
+      phase.value === 'awaiting-resolutions' ||
+      phase.value === 'all-resolved' ||
+      phase.value === 'webhooks-firing' ||
+      phase.value === 'flow-complete'
   )
-  const allResolved = computed(() => phase.value === 'all-resolved')
+  const allResolved = computed(
+    () =>
+      phase.value === 'all-resolved' ||
+      phase.value === 'webhooks-firing' ||
+      phase.value === 'flow-complete'
+  )
+  const drawerLanded = computed(
+    () => phase.value === 'webhooks-firing' || phase.value === 'flow-complete'
+  )
+  const flowComplete = computed(() => phase.value === 'flow-complete')
 
   function start(): void {
     if (started) return
@@ -99,6 +125,8 @@ export function usePhaseClock(): PhaseClock {
     cardsLanded,
     diffsArrived,
     allResolved,
+    drawerLanded,
+    flowComplete,
     reduced,
     start,
     advance,

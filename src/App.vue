@@ -7,7 +7,9 @@ import RightAmazonPayloadCard from './components/RightAmazonPayloadCard.vue'
 import DiffColumn from './components/DiffColumn.vue'
 import ShipmentHeader from './components/ShipmentHeader.vue'
 import ConnectorOverlay from './components/ConnectorOverlay.vue'
+import WebhookDrawer from './components/WebhookDrawer.vue'
 import { exhibits } from '@/data/exhibits'
+import { eventsFor } from '@/data/webhookEvents'
 import { usePhaseClock } from '@/composables/phaseClock'
 import { useProvenance, type FieldKind, type HoverSource } from '@/composables/provenance'
 import { useResolutions, type ResolutionRule, type FieldKey } from '@/composables/resolutions'
@@ -34,11 +36,16 @@ import type { AuditEntry, DivergenceRow } from '@/types'
 
 const aboutOpen = ref(false)
 const currentExhibit = ref(exhibits[0])
+const drawerOpen = ref(false)
 
 // settle pause between last resolution committed and audit row write;
 // intentionally outside the four-token motion ladder because it's
 // sequencing not theatre
 const RESOLUTION_SETTLE_MS = 280
+// audit row writes its content over AUDIT_BUDGET_MS (=1000ms, see
+// AuditRow.vue). Drawer opens immediately after the row finishes; this
+// constant anchors that handoff so the next agent doesn't re-litigate.
+const AUDIT_TO_DRAWER_MS = 1100
 
 const clock = usePhaseClock()
 const provenance = useProvenance()
@@ -96,12 +103,57 @@ watch(
         currentExhibit.value.divergences,
         resolutions.committed.value
       )
+      // Once the audit row has written, fire the drawer.
+      if (clock.reduced.value) {
+        drawerOpen.value = true
+        clock.advance('webhooks-firing')
+      } else {
+        window.setTimeout(() => {
+          if (clock.phase.value === 'all-resolved') {
+            drawerOpen.value = true
+            clock.advance('webhooks-firing')
+          }
+        }, AUDIT_TO_DRAWER_MS)
+      }
     }
     if (next === 'idle') {
       dynamicAudit.value = null
+      drawerOpen.value = false
       resolutions.reset()
     }
   }
+)
+
+// Webhook drawer wiring -----------------------------------------------------
+const webhookEvents = computed(() => eventsFor(currentExhibit.value))
+
+function onDrawerStreamed(): void {
+  if (clock.phase.value === 'webhooks-firing') {
+    clock.advance('flow-complete')
+  }
+}
+
+function onDrawerClose(): void {
+  drawerOpen.value = false
+}
+
+function onAuditClick(): void {
+  // Once the flow has progressed past resolutions, clicking the audit row
+  // re-opens the drawer (one of the few permitted user-driven motions).
+  if (
+    !drawerOpen.value &&
+    (clock.phase.value === 'webhooks-firing' ||
+      clock.phase.value === 'flow-complete')
+  ) {
+    drawerOpen.value = true
+  }
+}
+
+const auditClickable = computed(
+  () =>
+    !drawerOpen.value &&
+    (clock.phase.value === 'webhooks-firing' ||
+      clock.phase.value === 'flow-complete')
 )
 
 function buildAuditEntry(
@@ -234,13 +286,31 @@ function onHoverField(field: FieldKind | null, src: HoverSource): void {
       </section>
     </main>
 
-    <footer class="audit-strip">
+    <footer
+      class="audit-strip"
+      :class="{ 'is-clickable': auditClickable }"
+      :role="auditClickable ? 'button' : undefined"
+      :tabindex="auditClickable ? 0 : -1"
+      :aria-label="auditClickable ? 'Re-open webhook log' : undefined"
+      @click="onAuditClick"
+      @keydown.enter.prevent="onAuditClick"
+      @keydown.space.prevent="onAuditClick"
+    >
       <AuditRow
         :entry="audit"
         :typing="auditTyping"
         :reduced="clock.reduced.value"
       />
+      <span v-if="auditClickable" class="audit-hint" aria-hidden="true">click to view webhook log</span>
     </footer>
+
+    <WebhookDrawer
+      :events="webhookEvents"
+      :open="drawerOpen"
+      :reduced="clock.reduced.value"
+      @close="onDrawerClose"
+      @streamed="onDrawerStreamed"
+    />
 
     <AboutDialog :open="aboutOpen" @close="aboutOpen = false" />
   </div>
@@ -395,5 +465,29 @@ function onHoverField(field: FieldKind | null, src: HoverSource): void {
   display: flex;
   align-items: center;
   height: var(--audit-row-h);
+  transition: background-color var(--dur-1) var(--ease-in);
+}
+.audit-strip.is-clickable {
+  cursor: pointer;
+}
+.audit-strip.is-clickable:hover {
+  background-color: rgba(255, 255, 255, 0.025);
+}
+.audit-strip.is-clickable:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
+}
+.audit-hint {
+  margin-left: auto;
+  margin-right: 16px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0.005em;
+  color: var(--t3);
+  white-space: nowrap;
+  user-select: none;
+  pointer-events: none;
 }
 </style>
