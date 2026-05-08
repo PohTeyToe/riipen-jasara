@@ -1,0 +1,44 @@
+# Dependencies
+node_modules/
+.npm
+.yarn
+
+# Build outputs
+dist/
+dist-ssr/
+*.tsbuildinfo
+
+# Vercel
+.vercel/
+
+# Local env
+.env
+.env.*
+!.env.example
+*.local
+
+# QA artifacts (kept local only)
+_review_screenshots/
+REVIEW.md
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editors
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
