@@ -2,83 +2,61 @@
 import { ref } from 'vue'
 import AboutDialog from './components/AboutDialog.vue'
 
+/**
+ * App.vue — Reconcile Theater shell (Phase 2).
+ *
+ * Renders:
+ *   - dark two-tone canvas (warm left half + cool right half, hairline divider)
+ *   - sticky header strip with shipment-id slot (left) and <concept /> pill (right)
+ *   - empty main reconcile area (cards mount in Phase 3)
+ *   - empty bottom audit row strip (data wires in Phase 4)
+ *   - About dialog wired to the concept pill
+ *
+ * No card content, no motion, no diff, no webhook drawer at this phase.
+ * Tokens, dimensions, and palette per DESIGN.md §2/§3/§4/§5/§6.
+ */
+
 const aboutOpen = ref(false)
 </script>
 
 <template>
-  <div class="min-h-screen bg-ink-50 text-ink-800">
-    <header class="border-b border-ink-200 bg-white">
-      <div class="mx-auto flex max-w-7xl items-center justify-between px-5 py-4">
-        <RouterLink
-          to="/"
-          class="group flex items-center gap-2.5 outline-none"
-        >
-          <span
-            class="grid h-8 w-8 place-items-center rounded-lg bg-ink-900 text-white shadow-sm transition-transform group-hover:-rotate-3"
-          >
-            <svg
-              class="h-4 w-4"
-              viewBox="0 0 20 20"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <path d="M3 7.5L10 4l7 3.5" />
-              <path d="M3 7.5v6L10 17l7-3.5v-6" />
-              <path d="M10 11v6" />
-            </svg>
-          </span>
-          <div class="leading-tight">
-            <div class="text-sm font-semibold tracking-tight text-ink-900">
-              Outbound Exceptions
-            </div>
-            <div class="text-[11px] text-ink-400">
-              Concept demo · Riipen application artifact
-            </div>
-          </div>
-        </RouterLink>
+  <div class="app-root">
+    <!-- Two-tone canvas (DESIGN.md §2). Sits behind everything; the hairline
+         divider is its own element so the asymmetric box-shadows (§2.2) read
+         correctly on both sides. -->
+    <div class="canvas-warm" aria-hidden="true" />
+    <div class="canvas-cool" aria-hidden="true" />
+    <div class="canvas-divider" aria-hidden="true" />
 
-        <nav class="flex items-center gap-2 text-sm">
-          <button
-            type="button"
-            class="rounded-md px-2.5 py-1 text-ink-500 transition-colors hover:bg-ink-50 hover:text-ink-800"
-            @click="aboutOpen = true"
-          >
-            About this concept
-          </button>
-        </nav>
-      </div>
+    <header class="header-strip">
+      <!-- Shipment id slot (left). Phase 3 mounts the SHP-44021 mono ident +
+           sync metadata here. Empty placeholder for now. -->
+      <div class="header-id-slot" data-slot="shipment-id" />
+
+      <!-- Concept pill (DESIGN.md §9). Always visible, top-right, click → about modal. -->
+      <button
+        type="button"
+        class="concept-pill"
+        aria-label="About this concept demo"
+        @click="aboutOpen = true"
+      >&lt;concept /&gt;</button>
     </header>
 
-    <main class="mx-auto max-w-7xl px-5 py-8">
-      <RouterView v-slot="{ Component }">
-        <Transition name="page" mode="out-in">
-          <component :is="Component" />
-        </Transition>
-      </RouterView>
+    <!-- Main reconcile area (DESIGN.md §6.3). Three columns reserved by
+         CSS grid: left record card, center diff column, right Amazon payload
+         card. Phase 3 mounts the cards. The center column straddles the
+         hairline by design (§6.3 last paragraph). -->
+    <main class="reconcile-area" role="main">
+      <section class="record-slot" data-slot="record-card" aria-label="Our prep record" />
+      <section class="diff-slot" data-slot="diff-column" aria-label="Divergences" />
+      <section class="payload-slot" data-slot="amazon-payload" aria-label="Amazon listInboundPlanBoxes payload" />
     </main>
 
-    <footer class="mx-auto max-w-7xl px-5 pb-10 pt-2">
-      <div class="border-t border-ink-200 pt-5 text-xs leading-relaxed text-ink-400">
-        <p>
-          Concept-level mock built solo as a Riipen application artifact. Mock
-          data only, not derived from any internal source. Not affiliated with
-          PrepBusiness or Jasara Technology. UI styling is generic-shaped, not a
-          clone of their product.
-        </p>
-        <p class="mt-2">
-          <button
-            type="button"
-            class="text-ink-500 underline-offset-2 hover:text-ink-800 hover:underline"
-            @click="aboutOpen = true"
-          >
-            About this concept
-          </button>
-          <span class="mx-2 text-ink-300">·</span>
-          <span>Vue 3 · TypeScript · Tailwind v4 · Pinia</span>
-        </p>
+    <!-- Audit row strip (DESIGN.md §6.6). 28px tall, flush to viewport bottom,
+         single mono line. Phase 4 mounts an AuditRow component here. -->
+    <footer class="audit-strip">
+      <div class="audit-disclaimer">
+        Concept-level mock · mock data only · not derived from any internal source · not affiliated with PrepBusiness or Jasara
       </div>
     </footer>
 
@@ -86,16 +64,171 @@ const aboutOpen = ref(false)
   </div>
 </template>
 
-<style>
-.page-enter-active,
-.page-leave-active {
-  transition: opacity 180ms ease, transform 180ms ease;
+<style scoped>
+.app-root {
+  position: relative;
+  display: grid;
+  grid-template-rows: var(--header-strip-h) 1fr var(--audit-row-h);
+  min-height: 100vh;
+  width: 100%;
+  background: var(--canvas-warm);
+  color: var(--t2);
+  overflow-x: hidden;
 }
-.page-enter-from {
-  opacity: 0;
-  transform: translateY(4px);
+
+/* Canvas layers ----------------------------------------------------------- */
+.canvas-warm,
+.canvas-cool,
+.canvas-divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  pointer-events: none;
+  z-index: 0;
 }
-.page-leave-to {
-  opacity: 0;
+.canvas-warm {
+  left: 0;
+  width: 50%;
+  background: var(--canvas-warm);
+}
+.canvas-cool {
+  right: 0;
+  width: 50%;
+  background: var(--canvas-cool);
+}
+.canvas-divider {
+  /* Hairline at the canvas seam (DESIGN.md §2.2). 1px solid, asymmetric
+     shadow: faint highlight on the cool side, deeper shadow on the warm side. */
+  left: 50%;
+  width: 1px;
+  margin-left: -0.5px;
+  background: var(--hairline);
+  box-shadow:
+    1px 0 0 0 rgba(255, 255, 255, 0.02),
+    -1px 0 0 0 rgba(0, 0, 0, 0.40);
+}
+
+/* Header strip (DESIGN.md §6.6, §9.3) ------------------------------------- */
+.header-strip {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--header-strip-h);
+  padding: 0 16px;
+  /* No background — the canvas underlay shows through so the warm/cool split
+     extends through the header. */
+  border-bottom: 1px solid var(--hairline);
+}
+.header-id-slot {
+  flex: 1;
+  /* Phase 3 fills this. */
+  min-height: 24px;
+}
+
+/* Concept pill (DESIGN.md §9.2) ------------------------------------------- */
+.concept-pill {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.005em;
+  color: var(--t2);
+  background: rgba(22, 166, 121, 0.10);
+  border: 1px solid rgba(22, 166, 121, 0.32);
+  padding: 4px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+  user-select: none;
+  transition: background var(--dur-1) var(--ease-in), border-color var(--dur-1) var(--ease-in);
+}
+.concept-pill:hover {
+  background: rgba(22, 166, 121, 0.16);
+  border-color: rgba(22, 166, 121, 0.50);
+}
+.concept-pill:focus-visible {
+  outline: 2px solid rgba(22, 166, 121, 0.60);
+  outline-offset: 2px;
+}
+
+/* Main reconcile area (DESIGN.md §6.3) ------------------------------------ */
+.reconcile-area {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  /* 38% / 24% / 38% — gutter is the canvas hairline itself, not a column. */
+  grid-template-columns: 38fr 24fr 38fr;
+  align-items: stretch;
+  min-height: 0;
+}
+.record-slot,
+.diff-slot,
+.payload-slot {
+  /* Empty placeholder regions for Phase 2. Phase 3 mounts cards. */
+  min-height: 100%;
+}
+
+/* 1024 viewport adjustments (DESIGN.md §6.4) ------------------------------ */
+@media (max-width: 1280px) {
+  .reconcile-area {
+    grid-template-columns: 36fr 28fr 36fr;
+  }
+}
+
+/* 768 viewport — canvas split rotates to top/bottom stripes (§6.5) -------- */
+@media (max-width: 900px) {
+  .canvas-warm {
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 50%;
+    bottom: auto;
+  }
+  .canvas-cool {
+    right: 0;
+    bottom: 0;
+    top: auto;
+    width: 100%;
+    height: 50%;
+  }
+  .canvas-divider {
+    left: 0;
+    top: 50%;
+    width: 100%;
+    height: 1px;
+    margin-left: 0;
+    margin-top: -0.5px;
+    box-shadow:
+      0 1px 0 0 rgba(255, 255, 255, 0.02),
+      0 -1px 0 0 rgba(0, 0, 0, 0.40);
+  }
+  .reconcile-area {
+    grid-template-columns: 1fr;
+    grid-auto-rows: minmax(0, 1fr);
+  }
+}
+
+/* Audit row strip (DESIGN.md §6.6) ---------------------------------------- */
+.audit-strip {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  height: var(--audit-row-h);
+  padding: 0 16px;
+  border-top: 1px solid var(--hairline);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--t3);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1, 'cv02', 'cv03';
+  white-space: nowrap;
+  overflow: hidden;
+}
+.audit-disclaimer {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 </style>

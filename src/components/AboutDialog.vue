@@ -35,69 +35,61 @@ watch(
     <Transition name="fade">
       <div
         v-if="open"
-        class="fixed inset-0 z-50 grid place-items-center bg-ink-900/40 p-4 backdrop-blur-sm"
+        class="dialog-backdrop"
         role="dialog"
         aria-modal="true"
         aria-labelledby="about-title"
         @click.self="emit('close')"
       >
-        <div
-          ref="dialog"
-          class="w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-2xl"
-        >
-          <div class="flex items-start justify-between border-b border-ink-100 px-5 py-4">
+        <div ref="dialog" class="dialog-card">
+          <div class="dialog-header">
             <div>
-              <h2 id="about-title" class="text-base font-semibold text-ink-900">
-                About this concept
+              <h2 id="about-title" class="dialog-title">
+                About <span class="mono">&lt;concept /&gt;</span>
               </h2>
-              <p class="mt-0.5 text-xs text-ink-500">
-                What this is and what it isn't.
-              </p>
+              <p class="dialog-eyebrow">What this is and what it isn't.</p>
             </div>
             <button
               type="button"
-              class="rounded-md p-1 text-ink-400 transition-colors hover:bg-ink-50 hover:text-ink-700"
+              class="dialog-close"
               aria-label="Close"
               @click="emit('close')"
             >
               <svg
-                class="h-5 w-5"
+                width="18"
+                height="18"
                 viewBox="0 0 20 20"
                 fill="none"
                 stroke="currentColor"
                 stroke-width="1.6"
                 stroke-linecap="round"
+                aria-hidden="true"
               >
                 <path d="M5 5l10 10M15 5L5 15" />
               </svg>
             </button>
           </div>
-          <div class="space-y-3 px-5 py-5 text-sm leading-relaxed text-ink-700">
+
+          <div class="dialog-body">
             <p>
-              Concept-level mock built solo as a Riipen application artifact. Mock
-              data only, not derived from any internal source. Not affiliated with
-              PrepBusiness or Jasara Technology. UI styling is generic-shaped, not
-              a clone of their product.
+              Reconcile Theater is a concept-level mock built solo as a Riipen
+              application artifact. Mock data only, not derived from any
+              internal source. Not affiliated with PrepBusiness or Jasara
+              Technology. UI styling is generic-shaped, not a clone of their
+              product.
             </p>
             <p>
-              Two screens: a shipments list with filterable exceptions, and a
-              shipment detail with a vertical audit trail and an add-note flow.
-              The taxonomy is short, damaged, mislabeled, carrier-rejected, and
-              address-issue. The data model is documented in
-              <span class="font-mono text-ink-900">BRIEF.md</span> alongside this
-              demo, including a REST sketch and a rollout note about backfill on
-              historical shipments.
+              One screen, one shipment, two data streams converging on one
+              decision: our prep record on the left, the Amazon
+              <span class="mono">listInboundPlanBoxes</span> payload on the
+              right, a field-level diff in the middle, and a single mono audit
+              row at the bottom.
             </p>
-            <p class="text-xs text-ink-500">
-              Stack: Vue 3, TypeScript, Vite, Tailwind v4, Pinia, Vue Router.
-            </p>
+            <p class="dialog-meta">Stack: Vue 3 · TypeScript · Vite · Tailwind v4.</p>
           </div>
-          <div class="flex justify-end gap-2 border-t border-ink-100 bg-ink-50 px-5 py-3">
-            <button
-              type="button"
-              class="rounded-md bg-ink-900 px-3 py-1.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-ink-700"
-              @click="emit('close')"
-            >
+
+          <div class="dialog-footer">
+            <button type="button" class="dialog-ok" @click="emit('close')">
               Got it
             </button>
           </div>
@@ -108,9 +100,129 @@ watch(
 </template>
 
 <style scoped>
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(10, 12, 17, 0.62);
+}
+
+.dialog-card {
+  width: 100%;
+  max-width: 520px;
+  background: var(--warm-card-bg);
+  border: 1px solid var(--warm-card-border);
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+  font-family: var(--font-body);
+}
+
+.dialog-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--warm-inset-divider);
+}
+
+.dialog-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  color: var(--t1);
+}
+.dialog-title .mono {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  color: var(--t2);
+}
+
+.dialog-eyebrow {
+  margin: 4px 0 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.005em;
+  color: var(--t3);
+}
+
+.dialog-close {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: -4px -4px 0 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: var(--t3);
+  cursor: pointer;
+  transition: color var(--dur-1) var(--ease-in), border-color var(--dur-1) var(--ease-in);
+}
+.dialog-close:hover {
+  color: var(--t1);
+  border-color: var(--warm-card-border-hover);
+}
+
+.dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 20px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--t2);
+}
+.dialog-body p {
+  margin: 0;
+}
+.dialog-body .mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--t1);
+}
+.dialog-meta {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.005em;
+  color: var(--t3);
+}
+
+.dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 20px;
+  background: rgba(255, 255, 255, 0.012);
+  border-top: 1px solid var(--warm-inset-divider);
+}
+
+.dialog-ok {
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--t1);
+  background: var(--warm-card-bg);
+  border: 1px solid var(--warm-card-border-hover);
+  border-radius: 4px;
+  padding: 6px 14px;
+  cursor: pointer;
+  transition: border-color var(--dur-1) var(--ease-in), color var(--dur-1) var(--ease-in);
+}
+.dialog-ok:hover {
+  color: var(--accent-teal-soft);
+  border-color: rgba(22, 166, 121, 0.5);
+}
+
 .fade-enter-active,
 .fade-leave-active {
-  transition: opacity 160ms ease;
+  transition: opacity var(--dur-3) var(--ease-in);
 }
 .fade-enter-from,
 .fade-leave-to {
