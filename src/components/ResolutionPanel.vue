@@ -100,7 +100,7 @@ function hideTooltip(): void {
 <template>
   <div class="resolution-panel" role="group" aria-label="Resolution options">
     <p class="panel-explainer">
-      Pick a rule. The committed value writes to the audit row.
+      Pick a rule.
     </p>
     <div class="chip-row">
       <button

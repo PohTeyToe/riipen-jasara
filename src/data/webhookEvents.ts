@@ -35,6 +35,15 @@ export interface WebhookHeader {
   value: string
 }
 
+/** A prior delivery attempt that failed; the current attempt is the success. */
+export interface PriorAttempt {
+  attemptNumber: number
+  status: number
+  statusText: string
+  latencyMs: number
+  ackTimestamp: string
+}
+
 /** Footer state for the right-pane delivery strip. */
 export interface WebhookDelivery {
   retryCount: number
@@ -43,6 +52,8 @@ export interface WebhookDelivery {
   statusText: string
   latencyMs: number
   ackTimestamp: string
+  /** Optional list of prior failed attempts (for retry-sequence demos). */
+  priorAttempts?: PriorAttempt[]
 }
 
 /** One webhook event fixture. */
@@ -201,10 +212,10 @@ const boxIdNullEvents: WebhookEvent[] = [
         adjustment_id: 'adj_01HXGM4K7PF4D7G2K8R1N5T0XW',
         adjustment_type: 'inbound_reconciliation',
         billable_service: 'box_reconciliation',
-        amount_cents: 0,
+        amount_cents: 350,
         currency: 'USD',
         triggered_by: 'evt_01HXGM4K7P6X8K3M9R7P4Y2BVK',
-        notes: 'compound-key match on (externalContainerIdentifier, fbaInboundPlanId)',
+        notes: 'box_reconciliation billable; compound-key match on (externalContainerIdentifier, fbaInboundPlanId)',
       },
     },
     delivery: {
@@ -360,12 +371,21 @@ const carrierWeightEvents: WebhookEvent[] = [
       },
     },
     delivery: {
-      retryCount: 0,
+      retryCount: 1,
       retryMax: 8,
       status: 200,
       statusText: 'OK',
-      latencyMs: 134,
+      latencyMs: 89,
       ackTimestamp: '2026-05-08T16:49:52Z',
+      priorAttempts: [
+        {
+          attemptNumber: 1,
+          status: 503,
+          statusText: 'Service Unavailable',
+          latencyMs: 31,
+          ackTimestamp: '2026-05-08T16:49:51Z',
+        },
+      ],
     },
   },
   {
@@ -426,10 +446,10 @@ const carrierWeightEvents: WebhookEvent[] = [
         adjustment_id: 'adj_01HXGH7N4Q8C2K6Q4D1F3J5N7M',
         adjustment_type: 'repack_required',
         billable_service: 'box_repack',
-        amount_cents: 0,
+        amount_cents: 1200,
         currency: 'USD',
         triggered_by: 'evt_01HXGH7N4Q5T7Y4N2P9Z3K1M0D',
-        notes: 'fedex threshold 22.7kg exceeded; re-pack before re-induction',
+        notes: 'box_repack billable; FedEx threshold 22.7 kg exceeded by 0.7 kg; re-pack before re-induction',
       },
     },
     delivery: {

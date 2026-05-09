@@ -50,7 +50,7 @@ function onCellLeave(field: FieldKind): void {
 <template>
   <article class="record-card">
     <header class="card-header">
-      <p class="micro-label">OUR RECORD</p>
+      <p class="micro-label">PREP RECORD</p>
       <h2 class="card-title">{{ exhibit.ours.id }}</h2>
     </header>
 

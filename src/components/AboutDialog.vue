@@ -47,7 +47,6 @@ watch(
               <h2 id="about-title" class="dialog-title">
                 About <span class="mono">&lt;concept /&gt;</span>
               </h2>
-              <p class="dialog-eyebrow">What this is and what it isn't.</p>
             </div>
             <button
               type="button"
@@ -113,7 +112,7 @@ watch(
 
           <div class="dialog-footer">
             <button type="button" class="dialog-ok" @click="emit('close')">
-              Got it
+              Close
             </button>
           </div>
         </div>
@@ -165,14 +164,6 @@ watch(
   font-family: var(--font-mono);
   font-weight: 500;
   color: var(--t2);
-}
-
-.dialog-eyebrow {
-  margin: 4px 0 0;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.005em;
-  color: var(--t3);
 }
 
 .dialog-close {

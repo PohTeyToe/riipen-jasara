@@ -396,16 +396,16 @@ function retryChip(retryCount: number): string {
 
 /**
  * Footer attempt label. On a clean 200 with zero retries, render
- * `attempt 1/9` (one successful attempt out of 1+8 retries-permitted).
- * After any retry, render `retry N/8` so the operator sees the budget
- * spent. Phase 5.5 critique: `retry 0/8` next to a 200 OK reads as
- * "this almost failed" — it didn't.
+ * `attempt 1` (Stripe-Workbench idiom). After any retry, render
+ * `attempt N+1 · retry N/8` so the operator sees the budget spent.
+ * Phase 9 critique (Keith): `attempt 1/9` reads as double-counting;
+ * Stripe shows just `Attempt 1`.
  */
 function attemptLabel(d: WebhookEvent['delivery']): string {
-  if (d.retryCount === 0 && d.status === 200 && d.statusText === 'OK') {
-    return `attempt 1/${d.retryMax + 1}`
+  if (d.retryCount === 0) {
+    return `attempt 1`
   }
-  return `retry ${d.retryCount}/${d.retryMax}`
+  return `attempt ${d.retryCount + 1} · retry ${d.retryCount}/${d.retryMax}`
 }
 
 /**
@@ -436,10 +436,9 @@ function truncateSignature(value: string): string {
       aria-label="Webhook delivery log"
     >
       <header class="drawer-header">
-        <p class="drawer-title">WEBHOOK LOG</p>
+        <p class="drawer-title">PREPBUSINESS WEBHOOKS</p>
         <p class="drawer-tally">
           <span class="tally-num">{{ events.length }}</span>
-          <span class="tally-word">events</span>
         </p>
         <button
           type="button"
@@ -610,10 +609,6 @@ function truncateSignature(value: string): string {
 }
 .tally-num {
   color: var(--t1);
-}
-.tally-word {
-  color: var(--t3);
-  letter-spacing: 0.005em;
 }
 .drawer-close {
   margin-left: auto;

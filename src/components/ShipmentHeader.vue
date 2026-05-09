@@ -92,7 +92,7 @@ function onCyclerClick(): void {
       :disabled="!enabled"
       :aria-disabled="!enabled"
       :tabindex="enabled ? 0 : -1"
-      :title="enabled ? 'Cycle to the next preset exception' : 'Wait for the typewriter to land'"
+      :title="enabled ? 'Cycle to the next preset exception' : 'Wait for the SP-API response'"
       @click="onCyclerClick"
     >Load another exception</button>
   </div>
