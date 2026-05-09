@@ -49,6 +49,14 @@ const RESOLUTION_SETTLE_MS = 280
 // AuditRow.vue). Drawer opens immediately after the row finishes; this
 // constant anchors that handoff so the next agent doesn't re-litigate.
 const AUDIT_TO_DRAWER_MS = 1100
+// Cycler fade window: matches --dur-2 (DESIGN.md §5). Named here so it's
+// clear the swap happens at the end of the fade, not as a magic number.
+const CYCLE_FADE_MS = 180
+// Cycler restart gap: 100ms after fade-end, the typewriter restarts.
+// Sequencing literal, not theatre — same precedent as RESOLUTION_SETTLE_MS
+// (Phase 4.5) and AUDIT_TO_DRAWER_MS (Phase 5). Total transition window
+// is CYCLE_FADE_MS + 100 = 280ms.
+const CYCLE_RESTART_MS = 280
 
 const clock = usePhaseClock()
 const provenance = useProvenance()
@@ -224,7 +232,7 @@ function cycleExhibit(): void {
     dynamicAudit.value = null
     clock.reset()
     exhibitIndex.value = nextIndex
-  }, 180)
+  }, CYCLE_FADE_MS)
   cycleTimeouts.push(swapAt)
 
   // Step 3: small `--dur-1` gap, then drop the cycling flag and restart the
@@ -232,7 +240,7 @@ function cycleExhibit(): void {
   const restartAt = window.setTimeout(() => {
     cycling.value = false
     clock.start()
-  }, 280)
+  }, CYCLE_RESTART_MS)
   cycleTimeouts.push(restartAt)
 }
 
@@ -240,10 +248,15 @@ function buildAuditEntry(
   rows: DivergenceRow[],
   committed: Partial<Record<FieldKey, ResolutionRule>>
 ): AuditEntry {
-  // Stable timestamp: lock to a fixed time string so screenshots don't
-  // jitter between captures. The format mimics ISO with seconds, but the
-  // value is deterministic for the demo.
-  const timestamp = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z')
+  // Source the audit row's ULID + timestamp from the active exhibit's
+  // `shipment.exception.reconciled` event. The audit row IS that event
+  // materializing in the operator's view, so they should match in shape
+  // and time. This also keeps screenshots reproducible (no wall clock).
+  const reconciledEvent = eventsFor(currentExhibit.value).find(
+    (e) => e.name === 'shipment.exception.reconciled'
+  )
+  const timestamp = reconciledEvent?.createdAt ?? new Date().toISOString().replace(/\.\d{3}Z$/, 'Z')
+  const eventId = reconciledEvent?.id ?? currentExhibit.value.ours.audit[0]?.eventId ?? '<unknown>'
   const subject = currentExhibit.value.ours.id
   const noteParts: string[] = []
   for (const row of rows) {
@@ -258,8 +271,7 @@ function buildAuditEntry(
     action: 'reconciled',
     subject,
     note,
-    // Deterministic ULID-shape — Crockford base32, 26 chars.
-    eventId: 'evt_01HXGM4K7P0Z3J9R8X2A1QB6TZ',
+    eventId,
   }
 }
 

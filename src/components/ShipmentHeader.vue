@@ -35,6 +35,15 @@ const emit = defineEmits<Emits>()
 /** True only on the box_id_null exhibit; drives the PR #100 micro-label. */
 const isPrimary = computed(() => props.exhibit.id === 'box_id_null')
 
+/** Plural-aware "box" / "boxes" label for the manifest count. */
+const boxesLabel = computed(() =>
+  props.exhibit.ours.manifest.length === 1 ? 'box' : 'boxes'
+)
+/** Plural-aware "divergence" / "divergences" label for the chip. */
+const divergencesLabel = computed(() =>
+  props.exhibit.divergences.length === 1 ? 'divergence' : 'divergences'
+)
+
 function onCyclerClick(): void {
   if (!props.enabled) return
   emit('cycle')
@@ -63,18 +72,17 @@ function onCyclerClick(): void {
 
     <span class="ship-meta">
       <span class="meta-num">{{ exhibit.ours.manifest.length }}</span>
-      <span class="meta-unit">boxes</span>
+      <span class="meta-unit">{{ boxesLabel }}</span>
     </span>
 
     <span class="ship-sep" aria-hidden="true">·</span>
 
     <span
       class="diverge-chip"
-      :title="exhibit.description"
       aria-label="Field-level divergences in this shipment"
     >
       <span class="chip-num">{{ exhibit.divergences.length }}</span>
-      <span class="chip-label">divergences</span>
+      <span class="chip-label">{{ divergencesLabel }}</span>
     </span>
 
     <button
