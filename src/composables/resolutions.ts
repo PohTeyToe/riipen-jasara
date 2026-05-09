@@ -8,7 +8,7 @@
 // orchestrator advances the phase clock to `all-resolved`. AuditRow
 // then reads back the committed resolutions to format its note line.
 
-import { ref, computed, type Ref } from 'vue'
+import { ref, type Ref } from 'vue'
 import type { DivergenceRow } from '@/types'
 
 export type ResolutionRule = DivergenceRow['recommendedResolution']
@@ -53,10 +53,6 @@ export function useResolutions(): ResolutionStore {
     if (rows.length === 0) return false
     return rows.every((r) => committed.value[r.field] !== undefined)
   }
-
-  // Suppress unused-export-warning by binding computed readers if needed.
-  // (Kept for future API parity; not currently consumed externally.)
-  void computed(() => Object.keys(committed.value).length)
 
   return { committed, openPanel, open, close, commit, reset, allCommitted }
 }

@@ -26,6 +26,8 @@ export interface ProvenanceState {
   hoverIn: (field: FieldKind, source: HoverSource) => void
   /** Clear the active hover (only if the current source matches). */
   hoverOut: (field: FieldKind, source: HoverSource) => void
+  /** Force-clear the active hover regardless of which source set it. */
+  clearAll: () => void
 }
 
 export function useProvenance(): ProvenanceState {
@@ -44,5 +46,10 @@ export function useProvenance(): ProvenanceState {
     }
   }
 
-  return { activeField, source, hoverIn, hoverOut }
+  function clearAll(): void {
+    activeField.value = null
+    source.value = null
+  }
+
+  return { activeField, source, hoverIn, hoverOut, clearAll }
 }

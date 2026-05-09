@@ -38,9 +38,11 @@
   --cool-inset-divider:         #1c1f27;
 
   /* text emphasis tiers — same ramp on both canvases (DESIGN.md §2.4) ------ */
+  /* t3 lifted from #7a818e to #838997 in Phase 8 to clear WCAG AA on warm
+     canvas (4.90:1 vs the previous 4.36:1 measured by Phase 7 QA). */
   --t1: #ecf0f5;
   --t2: #b6bdc8;
-  --t3: #7a818e;
+  --t3: #838997;
 
   /* palette (DESIGN.md §3) ------------------------------------------------- */
   --accent-teal:        #16a679;

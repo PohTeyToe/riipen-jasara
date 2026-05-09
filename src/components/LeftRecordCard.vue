@@ -190,11 +190,34 @@ function onCellLeave(field: FieldKind): void {
   font-size: 12px;
   line-height: 18px;
   color: var(--t2);
+  /* Identifiers like MerchantId and FBA Plan are paste-targets; allow
+     horizontal scroll within the cell rather than truncating on narrow
+     widths (Phase 7 P1 #2). */
+  overflow-x: auto;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   font-variant-numeric: tabular-nums;
   font-feature-settings: 'tnum' 1, 'cv02', 'cv03';
+}
+
+/* At 1024 the three-column meta row can't fit MerchantId
+   (`A2WK1ZJ8L0XQ4P`) and FBA Plan (`FBA17XY8M2Q`) side-by-side. Stack
+   vertically below ~1100px so each label/value pair gets its own line
+   and identifiers render in full. */
+@media (max-width: 1100px) {
+  .metadata-row {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .meta-cell {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .meta-label {
+    margin: 0;
+    flex-shrink: 0;
+    min-width: 80px;
+  }
 }
 
 /* Manifest section ----------------------------------------------------- */

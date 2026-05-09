@@ -451,7 +451,12 @@ function truncateSignature(value: string): string {
 
       <div class="drawer-body">
         <nav class="event-rail" aria-label="Webhook events">
-          <ul class="event-list">
+          <ul
+            class="event-list"
+            role="log"
+            aria-live="polite"
+            aria-label="Streaming webhook events"
+          >
             <li
               v-for="(evt, idx) in events"
               :key="evt.id"

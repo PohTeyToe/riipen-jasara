@@ -199,6 +199,7 @@ const interactiveReady = computed(
           ]"
           tabindex="0"
           :data-field="row.field"
+          :data-committed="committed[row.field] ?? null"
           @click="onRowClick(row.field)"
           @keydown.enter.prevent="onRowClick(row.field)"
           @keydown.space.prevent="onRowClick(row.field)"
@@ -329,8 +330,28 @@ const interactiveReady = computed(
   border-color: rgba(22, 166, 121, 0.32);
 }
 .diff-row.is-resolved {
+  /* DESIGN.md §3.3 + §8.5 + §10 — resolved row carries 1.5px teal left
+     edge; thicker than the default 1px to match the divergence stripe
+     weight on unresolved rows. */
+  border-left-width: 1.5px;
   border-left-color: var(--accent-teal);
   background: rgba(22, 166, 121, 0.04);
+}
+/* DESIGN.md §8.5 — resolved row's TWO affordances are teal color AND
+   tier-1 weight on the resolved value. `data-committed` carries the
+   committed rule so we can target the right side of the value pair. */
+.diff-row.is-resolved[data-committed='trust_ours'] .ours-value,
+.diff-row.is-resolved[data-committed='trust_theirs'] .theirs-value,
+.diff-row.is-resolved[data-committed='compound_key'] .ours-value,
+.diff-row.is-resolved[data-committed='compound_key'] .theirs-value {
+  color: var(--t1);
+  font-weight: 600;
+}
+/* Phase 7 P2 #6 — once a row is resolved, the recommendedResolution
+   micro-label is no longer a hint; fade it back to t3 so the resolved
+   value reads as the row's takeaway. */
+.diff-row.is-resolved .resolution-hint {
+  color: var(--t3);
 }
 .diff-row.panel-open {
   background: rgba(22, 166, 121, 0.06);
@@ -422,9 +443,6 @@ const interactiveReady = computed(
 }
 .diff-row.is-interactive:hover .resolution-hint {
   color: var(--t2);
-}
-.diff-row.is-resolved .resolution-hint {
-  color: var(--accent-teal-soft);
 }
 
 /* Panel row — slot below the row when its panel is open. Inherits the

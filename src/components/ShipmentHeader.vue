@@ -243,4 +243,20 @@ function onCyclerClick(): void {
   outline: var(--focus-ring);
   outline-offset: var(--focus-ring-offset);
 }
+
+/* Phase 7 P1 #3 — at viewports below 900px the header strip is over-
+   packed: the PR #100 micro-label and the "boxes / divergences" meta
+   compete with the cycler pill for space. The micro-label is purely
+   informational; drop it first. The boxes-meta is small but useful;
+   keep it. The shipment id, divergence chip, and cycler pill (which
+   is interactive and Phase 6.5 ratified as always-visible) all stay. */
+@media (max-width: 899px) {
+  .ship-header {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .primary-label {
+    display: none;
+  }
+}
 </style>

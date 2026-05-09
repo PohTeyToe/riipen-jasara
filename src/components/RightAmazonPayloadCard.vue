@@ -26,8 +26,9 @@ import type { FieldKind, HoverSource } from '@/composables/provenance'
  *   - `phase === 'typing-header'`: header strip + meta-strip render in
  *     place (no per-char animation on meta values; they just appear with
  *     the strip). 400ms allotted; then App.vue advances to typing-body.
- *   - `phase === 'typing-body'`: JSON body lines stream in one by one
- *     at 38 chars/sec. Lines containing `box_id: null` and
+ *   - `phase === 'typing-body'`: JSON body lines stream in over
+ *     BODY_BUDGET_MS (=1.0s); cadence is derived from totalChars/budget.
+ *     Lines containing `box_id: null` and
  *     `external_container_identifier: PB-44021-A` flash amber once on
  *     completion.
  *   - Reduced motion: render full content statically; persistent amber
@@ -539,9 +540,10 @@ function onLineLeave(line: JsonLine): void {
   font-weight: 500;
   color: var(--t1);
   letter-spacing: -0.005em;
+  /* Allow the path to scroll horizontally within the header rather than
+     ellipsizing the FBA Plan id at narrower viewports (Phase 7 P1 #2). */
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-x: auto;
 }
 .path-method {
   display: inline-block;

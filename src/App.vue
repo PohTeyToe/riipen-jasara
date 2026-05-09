@@ -203,7 +203,7 @@ function cycleExhibit(): void {
     // landing state per phaseClock.start()).
     drawerOpen.value = false
     resolutions.reset()
-    provenance.hoverOut(provenance.activeField.value ?? 'box_id', 'diff')
+    provenance.clearAll()
     dynamicAudit.value = null
     clock.reset()
     exhibitIndex.value = nextIndex
@@ -224,7 +224,7 @@ function cycleExhibit(): void {
   // Step 1: close the drawer + clear hover so the connector overlay drops
   // its lines immediately. The drawer's own watch handles its slide-out.
   drawerOpen.value = false
-  provenance.hoverOut(provenance.activeField.value ?? 'box_id', 'diff')
+  provenance.clearAll()
 
   // Step 2: at the end of the fade window, reset state + swap exhibit.
   const swapAt = window.setTimeout(() => {
@@ -312,7 +312,11 @@ const auditTyping = computed(
 // Hover routing -----------------------------------------------------------
 function onHoverField(field: FieldKind | null, src: HoverSource): void {
   if (field === null) {
-    provenance.hoverOut(provenance.activeField.value ?? 'box_id', src)
+    // Source-scoped clear: only drop the active field if THIS source is
+    // the one that set it. Two surfaces can hand off without a flicker.
+    if (provenance.activeField.value !== null) {
+      provenance.hoverOut(provenance.activeField.value, src)
+    }
     return
   }
   provenance.hoverIn(field, src)

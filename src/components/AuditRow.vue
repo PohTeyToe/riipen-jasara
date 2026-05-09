@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch, onBeforeUnmount } from 'vue'
-import { formatDateTime } from '@/utils/format'
+import { formatAuditTimestamp } from '@/utils/format'
 import { runTypewriter, type TypewriterControl } from '@/composables/typewriter'
 
 /**
@@ -8,9 +8,13 @@ import { runTypewriter, type TypewriterControl } from '@/composables/typewriter'
  * after a reconcile decision is made (DESIGN.md §6.6, audit row 28px).
  *
  * Phase 4 wires the dynamic write: when `entry` is non-null AND `typing`
- * is true, the row writes character-by-character at 42 chars/sec
- * (DESIGN.md §5.3 audit-row spec). When `typing` is false (initial mount
- * or post-reset), the row renders the current entry statically.
+ * is true, the row writes character-by-character; cadence derives from
+ * AUDIT_BUDGET_MS (DESIGN.md §5.3 audit-row spec). When `typing` is
+ * false (initial mount or post-reset), the row renders the current
+ * entry statically.
+ *
+ * Phase 8 P1 #1: timestamp renders in UTC ISO form (`2026-05-08T19:39:14Z`)
+ * so it reads as the same wire format as the right card's `serverTime`.
  *
  * Reduced-motion: skip the typewriter, render full row immediately.
  */
@@ -45,7 +49,7 @@ const composed = computed(() => {
   if (!props.entry) return ''
   const e = props.entry
   const noteSuffix = e.note ? ` · ${e.note}` : ''
-  return `${formatDateTime(e.timestamp)} · ${e.actor} · ${e.action} ${e.subject}${noteSuffix} · ${e.eventId}`
+  return `${formatAuditTimestamp(e.timestamp)} · ${e.actor} · ${e.action} ${e.subject}${noteSuffix} · ${e.eventId}`
 })
 
 const cursor = ref<number>(0)
@@ -94,7 +98,7 @@ const visibleText = computed(() => composed.value.slice(0, cursor.value))
     aria-live="polite"
   >
     <template v-if="!isWriting">
-      <span class="audit-ts" :title="entry.timestamp">{{ formatDateTime(entry.timestamp) }}</span>
+      <span class="audit-ts" :title="entry.timestamp">{{ formatAuditTimestamp(entry.timestamp) }}</span>
       <span class="audit-sep">·</span>
       <span class="audit-actor">{{ entry.actor }}</span>
       <span class="audit-sep">·</span>
