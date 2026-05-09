@@ -72,18 +72,43 @@ watch(
 
           <div class="dialog-body">
             <p>
-              Reconcile Theater is a concept-level mock built solo as a Riipen
-              application artifact. Mock data only, not derived from any
-              internal source. Not affiliated with PrepBusiness or Jasara.
+              <span class="mono">&lt;concept /&gt;</span> is a concept-level
+              mock. Mock data only. Not derived from any internal source.
+              Not affiliated with PrepBusiness or Jasara.
+            </p>
+            <p>
+              The default exhibit loads the
+              <a
+                class="mono mono-link"
+                href="https://github.com/jasara/php-amzn-selling-partner-api/pull/100"
+                target="_blank"
+                rel="noopener noreferrer"
+              >PR #100</a>
+              case from
+              <span class="mono">php-amzn-selling-partner-api</span>
+              v0.11.3: Amazon's
+              <span class="mono">listInboundPlanBoxes</span> returns
+              <span class="mono">box_id: null</span> with
+              <span class="mono">externalContainerIdentifier</span> set, and
+              the box has to reconcile through the compound key.
             </p>
             <p>
               One screen, one shipment, two data streams converging on one
               decision: our prep record on the left, the Amazon
               <span class="mono">listInboundPlanBoxes</span> payload on the
               right, a divergence column in the middle, and a single mono
-              audit row at the bottom.
+              audit row at the bottom. Click
+              <span class="mono">Load another exception</span> in the header
+              to cycle through the three preset divergence shapes.
             </p>
-            <p class="dialog-meta">Stack: Vue 3 · TypeScript · Vite · Tailwind v4.</p>
+            <p class="dialog-credit">
+              Built by Abdallah Safi for Riipen FuturePath Spring 2026.
+            </p>
+            <p class="dialog-meta">
+              <span class="mono">v0.6.0</span>
+              <span aria-hidden="true">·</span>
+              Stack: Vue 3 · TypeScript · Vite · Tailwind v4
+            </p>
           </div>
 
           <div class="dialog-footer">
@@ -184,12 +209,46 @@ watch(
   font-family: var(--font-mono);
   font-size: 12px;
   color: var(--t1);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1, 'cv02', 'cv03';
 }
-.dialog-meta {
+.dialog-body .mono-link {
+  color: var(--accent-teal-soft);
+  text-decoration: none;
+  border-bottom: 1px solid rgba(22, 166, 121, 0.32);
+  padding-bottom: 1px;
+  transition: color var(--dur-1) var(--ease-in),
+    border-color var(--dur-1) var(--ease-in);
+}
+.dialog-body .mono-link:hover {
+  color: var(--accent-teal-soft);
+  border-bottom-color: var(--accent-teal-soft);
+}
+.dialog-body .mono-link:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+.dialog-credit {
   font-family: var(--font-mono);
   font-size: 11px;
   letter-spacing: 0.005em;
   color: var(--t3);
+}
+.dialog-meta {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.005em;
+  color: var(--t3);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1, 'cv02', 'cv03';
+}
+.dialog-meta .mono {
+  font-size: 11px;
+  color: var(--t2);
 }
 
 .dialog-footer {

@@ -35,8 +35,11 @@ import type { AuditEntry, DivergenceRow } from '@/types'
  */
 
 const aboutOpen = ref(false)
-const currentExhibit = ref(exhibits[0])
+const exhibitIndex = ref(0)
+const currentExhibit = computed(() => exhibits[exhibitIndex.value])
 const drawerOpen = ref(false)
+/** True during the cross-fade window between exhibits (Phase 6 cycler). */
+const cycling = ref(false)
 
 // settle pause between last resolution committed and audit row write;
 // intentionally outside the four-token motion ladder because it's
@@ -50,6 +53,16 @@ const AUDIT_TO_DRAWER_MS = 1100
 const clock = usePhaseClock()
 const provenance = useProvenance()
 const resolutions = useResolutions()
+
+/** Tracks the timeouts spawned by `cycleExhibit` so we can cancel them
+ *  on a fast double-click and avoid stale timers leaking across cycles. */
+const cycleTimeouts: number[] = []
+function clearCycleTimers(): void {
+  while (cycleTimeouts.length) {
+    const t = cycleTimeouts.pop()
+    if (t !== undefined) window.clearTimeout(t)
+  }
+}
 
 onMounted(() => {
   clock.start()
@@ -156,6 +169,73 @@ const auditClickable = computed(
       clock.phase.value === 'flow-complete')
 )
 
+// Cycler --------------------------------------------------------------------
+// The "Load another exception" pill becomes interactive once the typewriter
+// has finished landing (phase === awaiting-resolutions or beyond). While the
+// flow is still painting in, the pill renders dimmed and refuses clicks so
+// the operator can't interrupt the typewriter.
+const cyclerReady = computed(
+  () =>
+    !cycling.value &&
+    (clock.phase.value === 'awaiting-resolutions' ||
+      clock.phase.value === 'all-resolved' ||
+      clock.phase.value === 'webhooks-firing' ||
+      clock.phase.value === 'flow-complete')
+)
+
+function cycleExhibit(): void {
+  if (!cyclerReady.value) return
+  clearCycleTimers()
+
+  const nextIndex = (exhibitIndex.value + 1) % exhibits.length
+
+  if (clock.reduced.value) {
+    // Reduced-motion path: swap synchronously, no fade. Reset state, then
+    // bring the clock back to `awaiting-resolutions` (the reduced-motion
+    // landing state per phaseClock.start()).
+    drawerOpen.value = false
+    resolutions.reset()
+    provenance.hoverOut(provenance.activeField.value ?? 'box_id', 'diff')
+    dynamicAudit.value = null
+    clock.reset()
+    exhibitIndex.value = nextIndex
+    // Re-enter the reduced-motion landing state by calling start() again.
+    // phaseClock.start() is idempotent only after the reset above flips
+    // `started` back to false — verified in phaseClock.ts.
+    clock.start()
+    return
+  }
+
+  // Standard motion: fade out the old exhibit's surfaces, swap data, then
+  // kick the typewriter back off. The fade itself is handled by the
+  // `is-cycling` class on `.app-root` (CSS below). dur-2 (180ms) is the
+  // fade window; dur-1 (120ms — actually the 100ms-budget the brief asked
+  // for) is the gap between fade-end and typewriter restart.
+  cycling.value = true
+
+  // Step 1: close the drawer + clear hover so the connector overlay drops
+  // its lines immediately. The drawer's own watch handles its slide-out.
+  drawerOpen.value = false
+  provenance.hoverOut(provenance.activeField.value ?? 'box_id', 'diff')
+
+  // Step 2: at the end of the fade window, reset state + swap exhibit.
+  const swapAt = window.setTimeout(() => {
+    resolutions.reset()
+    dynamicAudit.value = null
+    clock.reset()
+    exhibitIndex.value = nextIndex
+  }, 180)
+  cycleTimeouts.push(swapAt)
+
+  // Step 3: small `--dur-1` gap, then drop the cycling flag and restart the
+  // typewriter via clock.start(). 180 + 100 = 280ms total transition window.
+  const restartAt = window.setTimeout(() => {
+    cycling.value = false
+    clock.start()
+  }, 280)
+  cycleTimeouts.push(restartAt)
+}
+
 function buildAuditEntry(
   rows: DivergenceRow[],
   committed: Partial<Record<FieldKey, ResolutionRule>>
@@ -228,14 +308,18 @@ function onHoverField(field: FieldKind | null, src: HoverSource): void {
 </script>
 
 <template>
-  <div class="app-root">
+  <div class="app-root" :class="{ 'is-cycling': cycling }">
     <div class="canvas-warm" aria-hidden="true" />
     <div class="canvas-cool" aria-hidden="true" />
     <div class="canvas-divider" aria-hidden="true" />
 
     <header class="header-strip">
       <div class="header-id-slot" data-slot="shipment-id">
-        <ShipmentHeader :exhibit="currentExhibit" />
+        <ShipmentHeader
+          :exhibit="currentExhibit"
+          :enabled="cyclerReady"
+          @cycle="cycleExhibit"
+        />
       </div>
       <button
         type="button"
@@ -376,6 +460,11 @@ function onHoverField(field: FieldKind | null, src: HoverSource): void {
 }
 
 .concept-pill {
+  position: relative;
+  /* Header-strip itself is z-index 30 (above the drawer at 25); the
+     explicit z-index here is belt-and-suspenders so the pill is always
+     clickable for the disclaimer regardless of stacking-context drift. */
+  z-index: 31;
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 500;
@@ -419,6 +508,30 @@ function onHoverField(field: FieldKind | null, src: HoverSource): void {
      are visible because the SVG host fills the area. */
   z-index: 2;
   position: relative;
+  transition: opacity var(--dur-2) var(--ease-out);
+}
+
+/* Phase 6 cycler: fade old exhibit out before the swap. The audit row
+   fades alongside so the receipt clears when the drawer slides away. */
+.app-root.is-cycling .record-slot,
+.app-root.is-cycling .diff-slot,
+.app-root.is-cycling .payload-slot,
+.app-root.is-cycling .audit-strip {
+  opacity: 0;
+  pointer-events: none;
+}
+.audit-strip {
+  transition: background-color var(--dur-1) var(--ease-in),
+    opacity var(--dur-2) var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .record-slot,
+  .diff-slot,
+  .payload-slot,
+  .audit-strip {
+    transition: none;
+  }
 }
 
 @media (max-width: 1280px) {
@@ -465,7 +578,6 @@ function onHoverField(field: FieldKind | null, src: HoverSource): void {
   display: flex;
   align-items: center;
   height: var(--audit-row-h);
-  transition: background-color var(--dur-1) var(--ease-in);
 }
 .audit-strip.is-clickable {
   cursor: pointer;
