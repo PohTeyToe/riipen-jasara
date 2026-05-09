@@ -1,66 +1,117 @@
 @import 'tailwindcss';
 
+/*
+ * Reconcile Theater — design tokens.
+ * Authoritative source: DESIGN.md §2 (canvases), §3 (palette), §4 (type),
+ * §5 (motion), §6 (layout). Do not invent tokens not in DESIGN.md.
+ */
+
 @theme {
-  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* type families ---------------------------------------------------------- */
+  /* `@fontsource/inter-display` is not published on npm; we substitute the
+     variable Inter (`Inter Variable`, weight axis 100..900) so display weights
+     500/600 still resolve from a self-hosted axis. The original `'Inter
+     Display'` token is kept first for any future drop-in. */
+  --font-display: 'Inter Display', 'Inter Variable', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-body:    'Inter', 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono:    'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* legacy alias kept so any stray Tailwind `font-sans` consumer still resolves */
+  --font-sans:    var(--font-body);
 
-  /* Calibrated palette: deep slate / warm ink / teal accent. Avoids generic blue/gray. */
-  --color-ink-50: #f6f7f9;
-  --color-ink-100: #eceff3;
-  --color-ink-200: #d6dce4;
-  --color-ink-300: #b3bdca;
-  --color-ink-400: #7a8696;
-  --color-ink-500: #56606e;
-  --color-ink-600: #3d4651;
-  --color-ink-700: #2c333c;
-  --color-ink-800: #1d2229;
-  --color-ink-900: #131720;
-  --color-ink-950: #0a0d13;
+  /* canvases (DESIGN.md §2.1) --------------------------------------------- */
+  --canvas-warm:        #1a1d24;  /* left half — our prep record */
+  --canvas-cool:        #13161c;  /* right half — Amazon payload */
+  --hairline:           #0d1015;
 
-  --color-accent-50: #ecfdf7;
-  --color-accent-100: #d1faea;
-  --color-accent-200: #a4f2d3;
-  --color-accent-300: #6ee2b6;
-  --color-accent-400: #36c894;
-  --color-accent-500: #16a679;
-  --color-accent-600: #0e8462;
-  --color-accent-700: #0c6951;
-  --color-accent-800: #0d5441;
-  --color-accent-900: #0c4537;
+  /* warm canvas surfaces (DESIGN.md §2.3) ---------------------------------- */
+  --warm-card-bg:               #1d2028;
+  --warm-card-border:           #262a33;
+  --warm-card-border-hover:     #323743;
+  --warm-card-border-active:    rgba(22, 166, 121, 0.32);
+  --warm-inset-divider:         #22252e;
 
-  --color-amber-50: #fdf8ec;
-  --color-amber-100: #fcefcb;
-  --color-amber-200: #f8de8e;
-  --color-amber-500: #d99021;
-  --color-amber-700: #94590c;
+  /* cool canvas surfaces (DESIGN.md §2.3) ---------------------------------- */
+  --cool-card-bg:               #161a21;
+  --cool-card-border:           #1f232c;
+  --cool-card-border-hover:     #2a2f3a;
+  --cool-card-border-active:    rgba(22, 166, 121, 0.32);
+  --cool-inset-divider:         #1c1f27;
 
-  --color-rose-50: #fdf3f3;
-  --color-rose-100: #fbe1e1;
-  --color-rose-200: #f6c0c0;
-  --color-rose-500: #d34a4a;
-  --color-rose-700: #962a2a;
+  /* text emphasis tiers — same ramp on both canvases (DESIGN.md §2.4) ------ */
+  /* t3 lifted from #7a818e to #838997 in Phase 8 to clear WCAG AA on warm
+     canvas (4.90:1 vs the previous 4.36:1 measured by Phase 7 QA). */
+  --t1: #ecf0f5;
+  --t2: #b6bdc8;
+  --t3: #838997;
+
+  /* palette (DESIGN.md §3) ------------------------------------------------- */
+  --accent-teal:        #16a679;
+  --accent-teal-soft:   #1cc591;
+  --accent-teal-deep:   #0c6951;
+  --diverge-amber:      #d99021;
+  --diverge-amber-soft: #f1ae3e;
+  --block-rose:         #d34a4a;
+  --null-indicator:     #c47a2c;
+
+  /* motion durations (DESIGN.md §5.1) -------------------------------------- */
+  --dur-1: 120ms;   /* state updates: hover, focus ring, chip toggle */
+  --dur-2: 180ms;   /* click feedback */
+  --dur-3: 240ms;   /* arrivals: panel opens, diff row materialization */
+  --dur-4: 320ms;   /* large arrivals: drawer slide-up, preset cycle */
+
+  /* motion easings (DESIGN.md §5.1) ---------------------------------------- */
+  --ease-in:  cubic-bezier(0.2, 0, 0.13, 1.5);
+  --ease-out: cubic-bezier(0.4, 0, 1, 1);
+
+  /* layout (DESIGN.md §6) -------------------------------------------------- */
+  --unit:             4px;
+  --row-h:            32px;
+  --json-line-h:      18px;
+  --header-strip-h:   56px;
+  --audit-row-h:      28px;
+  --drawer-h:         240px;
+
+  /* focus ring (DESIGN.md §8.2) -------------------------------------------- */
+  --focus-ring:        2px solid rgba(22, 166, 121, 0.60);
+  --focus-ring-offset: 2px;
 }
 
 @layer base {
   html {
-    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+    /* warm canvas is the unstyled fallback per DESIGN.md §11 */
+    background: var(--canvas-warm);
+    color: var(--t2);
+    font-family: var(--font-body);
+    font-feature-settings: 'cv02', 'cv03';
     -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
   }
 
   body {
-    background: var(--color-ink-50);
-    color: var(--color-ink-800);
-    font-family: var(--font-sans);
+    background: var(--canvas-warm);
+    color: var(--t2);
+    font-family: var(--font-body);
+    margin: 0;
+    min-height: 100vh;
   }
 
   *:focus-visible {
-    outline: 2px solid var(--color-accent-500);
-    outline-offset: 2px;
+    /* DESIGN.md §8.2 — uniform focus ring */
+    outline: var(--focus-ring);
+    outline-offset: var(--focus-ring-offset);
     border-radius: 6px;
   }
 }
 
-/* Subtle scroll bar that matches the palette. */
+/* tabular numerics on every digit-bearing surface (DESIGN.md §4.3) -------- */
+.tabular,
+.mono,
+[data-mono='true'] {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1, 'cv02', 'cv03';
+}
+
+/* graphite-tinted scrollbar so it doesn't punch a hole in the dark canvas */
 ::-webkit-scrollbar {
   width: 10px;
   height: 10px;
@@ -69,32 +120,17 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--color-ink-200);
+  background: var(--warm-card-border);
   border-radius: 8px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--color-ink-300);
+  background: var(--warm-card-border-hover);
 }
 
-/* Skeleton shimmer for the list loading state. */
-@keyframes shimmer {
-  0% {
-    background-position: -200px 0;
+/* reduced motion (DESIGN.md §5.6) ----------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
-  100% {
-    background-position: calc(200px + 100%) 0;
-  }
-}
-
-.skeleton {
-  background: linear-gradient(
-    90deg,
-    var(--color-ink-100) 0%,
-    var(--color-ink-200) 40%,
-    var(--color-ink-100) 80%
-  );
-  background-size: 200px 100%;
-  background-repeat: no-repeat;
-  animation: shimmer 1.4s ease-in-out infinite;
-  border-radius: 6px;
 }

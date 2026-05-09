@@ -20,6 +20,8 @@ dist-ssr/
 # QA artifacts (kept local only)
 _review_screenshots/
 REVIEW.md
+.playwright-cli/
+phase*-*.png
 
 # Logs
 *.log
